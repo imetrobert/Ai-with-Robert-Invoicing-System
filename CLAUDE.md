@@ -69,6 +69,7 @@ Recipes for the likely edits are in `docs/common-edits.md`. Safety checks: `node
 
 
 - Wording change on a client document: `src/lib/i18n.js` only (EN + FR together).
+- Payment terms: there is no fixed "payment terms" paragraph. The terms picker (Net 15, Net 30, ...) is `PAYMENT_TERMS` in `src/lib/invoiceUtils.js` (internal, sets the due date); payment instructions are typed per invoice in the Notes field (printed under NOTES). Fixed client wording such as `thanks`, `questions`, `notes`, `dueDate`, `totalDue` is in `i18n.js`; to add a standing line to every invoice, add a new key in both `en` and `fr` there and print it in `pdfGenerator.js`, `InvoicePublic.jsx` and `InvoiceView.jsx`.
 - Colour/logo change: `src/lib/brands.js`, then re-run `scripts/build_email_banners.py`.
 - New field on invoices: migration (with grants) + `supabase/schema.sql` +
   `invoice_public_v` if the client page needs it + `InvoiceForm.jsx` + the three
