@@ -11,6 +11,12 @@ on:
     paths:
       - 'src/lib/**'
       - 'scripts/check_*'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'scripts/check_*'
+      - 'package.json'
+      - '.github/workflows/**'
 
 jobs:
   checks:

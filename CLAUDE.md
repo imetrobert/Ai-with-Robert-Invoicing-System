@@ -77,3 +77,5 @@ Recipes for the likely edits are in `docs/common-edits.md`. Safety checks: `node
   tier does not pause. Leave it enabled. `keepalive-commit.yml` makes a tiny commit on the 1st and 15th so GitHub never pauses it (no manual commit needed).
 - `README.md` is setup documentation for a fresh install; it is not needed for
   routine changes.
+
+If something breaks (red check, failed run, no access): `docs/if-something-breaks.md` (open it first).
