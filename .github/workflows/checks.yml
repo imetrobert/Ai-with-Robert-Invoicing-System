@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Money rules (GST/QST/HST, discounts, invoice numbers)
         run: node scripts/check_money.mjs
       - name: Usual-services pre-fill
