@@ -77,6 +77,13 @@ Why this exists: while taxable sales stay at or under $30,000 (the "small suppli
 5. Prices on the websites already say "before GST/QST", so no wording change is needed.
 Voluntary registering earlier is allowed but you must then charge tax on every sale and stay registered at least one year; not recommended while sales are small.
 
+## Register the business name with the REQ (Registraire des entreprises)
+Why: a sole proprietor who trades under a name that is not their own first and last name must register it with the Registraire des entreprises (REQ). "AI with Robert" is a trade name, so this applies whatever the revenue. Separate from GST/QST (see the checklist above). Sources: quebec.ca "About the Registration of an Enterprise" and the REQ 2026 fee schedule (RE-101). General information, not legal advice: confirm with Entreprises Quebec (1 800 644-0075).
+- Cost (2026): $41 to register, then a $41 annual registration fee, entered on line 438 of the personal Quebec return. The annual updating declaration is free. You receive a NEQ (Quebec enterprise number).
+- Done online at quebec.ca (search "Registraire des entreprises" > register a sole proprietorship). Registration is due within 60 days of starting to operate under the name (secondary source; confirm with the REQ).
+- Privacy: the register is public. Before filing, ask Entreprises Quebec how to register without showing a home address (Robert does not publish his home address anywhere).
+- The NEQ is not a tax number: do NOT type it into `src/lib/taxNumbers.js`.
+
 ## Due dates, overdue and reminders
 - `invoices.due_date` (date, optional) and `invoices.reminded_at`; migration `supabase/migrations/20261127120000_add_due_date_and_reminders.sql` (run by hand first, then deploy).
 - New invoices default to Net 15 (`DEFAULT_TERMS_DAYS` in `src/lib/invoiceUtils.js`); the form has a terms picker (`PAYMENT_TERMS`) and an editable date. Old invoices have no due date and never show as overdue.
