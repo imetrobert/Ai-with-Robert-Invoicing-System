@@ -2,7 +2,7 @@ name: Rebuild email banners
 
 # Manual only: Actions, Rebuild email banners, Run workflow.
 # Rebuilds public/logos/email-<brand>-<lang>.png from scripts/build_email_banners.py (needs Pillow, so a phone cannot do it).
-# It never touches main: changed pictures go to the branch bot/email-banners and a pull request is opened for you to look at and merge.
+# It never touches main: changed pictures go to the branch bot/email-banners; the run summary shows the link to create the pull request (Actions cannot open it here).
 # Run it after changing brand colours, logos or wording in src/lib/brands.js or scripts/build_email_banners.py (merge those first).
 on:
   workflow_dispatch:
@@ -27,8 +27,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # PNG bytes differ between machines even when the pictures are identical, so compare the pixels, not the bytes.
+          python3 - <<'PY'
+          import subprocess, io, sys
+          from PIL import Image, ImageChops
+          changed = subprocess.check_output(['git','diff','--name-only','--','public/logos']).decode().split()
+          real = []
+          for f in changed:
+              old = Image.open(io.BytesIO(subprocess.check_output(['git','show','HEAD:'+f]))).convert('RGB')
+              new = Image.open(f).convert('RGB')
+              if old.size != new.size or ImageChops.difference(old, new).getbbox():
+                  real.append(f)
+          if not real:
+              subprocess.check_call(['git','checkout','--','public/logos'])
+          print('pictures that really changed:', real or 'none')
+          PY
           if git diff --quiet -- public/logos; then
-            echo "The banners are already up to date. Nothing to do."
+            echo "The banners are already up to date. Nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           git config --local user.email "action@github.com"
@@ -40,4 +55,4 @@ jobs:
           gh pr create --base "${{ github.event.repository.default_branch }}" --head bot/email-banners \
             --title "Rebuild invoice email banners" \
             --body "Made by the Rebuild email banners workflow. Open Files changed, look at the four pictures, then merge." \
-            || echo "A pull request may already exist, or this repo does not allow Actions to open one. Open the branch bot/email-banners on GitHub and tap Compare and pull request."
+            || echo "Banners rebuilt on branch bot/email-banners. GitHub did not let Actions open the pull request, so open https://github.com/${{ github.repository }}/compare/bot/email-banners and tap Create pull request, check the four pictures, then merge." | tee -a "$GITHUB_STEP_SUMMARY"

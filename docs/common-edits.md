@@ -24,7 +24,7 @@ Rate x Quantity is the line total; each line stays editable on the invoice.
 
 ## Change brand colours, logo or tagline
 `src/lib/brands.js` (logos in `public/logos/`). Email header banners are images (Gmail dark mode inverts HTML): rebuild the four banner pictures:
-GitHub, **Actions**, **Rebuild email banners**, **Run workflow** (merge the colour or wording change first). It needs no computer: it opens a pull request on the branch `bot/email-banners` (if no PR appears, open that branch and tap Compare and pull request); check the four pictures under Files changed, merge, wait for Deploy, reload the app in Safari. Its PR does not run the other checks (GitHub's rule), which is fine for pictures.
+GitHub, **Actions**, **Rebuild email banners**, **Run workflow** (merge the colour or wording change first). It needs no computer. If the pictures really change it pushes the branch `bot/email-banners` and prints a link in the run summary (GitHub does not let Actions open the PR itself): open the link, tap Create pull request, check the four pictures under Files changed, merge, wait for Deploy, reload the app in Safari. If nothing changed the run says "already up to date" and makes no branch.
 
 ## Tax rates or invoice numbers
 `src/lib/invoiceUtils.js`: `getProvinceTaxRate` (QC 14.975 = GST 5 + QST 9.975, ON 13, Atlantic 15, others 5), `generateInvoiceNumber`
