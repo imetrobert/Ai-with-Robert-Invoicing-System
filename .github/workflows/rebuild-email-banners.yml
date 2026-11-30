@@ -1,0 +1,43 @@
+name: Rebuild email banners
+
+# Manual only: Actions, Rebuild email banners, Run workflow.
+# Rebuilds public/logos/email-<brand>-<lang>.png from scripts/build_email_banners.py (needs Pillow, so a phone cannot do it).
+# It never touches main: changed pictures go to the branch bot/email-banners and a pull request is opened for you to look at and merge.
+# Run it after changing brand colours, logos or wording in src/lib/brands.js or scripts/build_email_banners.py (merge those first).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  banners:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Pillow and a font
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-liberation
+          python3 -m pip install --quiet Pillow
+      - name: Build the four banners
+        run: python3 scripts/build_email_banners.py
+      - name: Branch, commit and open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- public/logos; then
+            echo "The banners are already up to date. Nothing to do."
+            exit 0
+          fi
+          git config --local user.email "action@github.com"
+          git config --local user.name "Banner Bot"
+          git checkout -B bot/email-banners
+          git add public/logos/email-*.png
+          git commit -m "chore: rebuild invoice email banners"
+          git push --force origin bot/email-banners
+          gh pr create --base "${{ github.event.repository.default_branch }}" --head bot/email-banners \
+            --title "Rebuild invoice email banners" \
+            --body "Made by the Rebuild email banners workflow. Open Files changed, look at the four pictures, then merge." \
+            || echo "A pull request may already exist, or this repo does not allow Actions to open one. Open the branch bot/email-banners on GitHub and tap Compare and pull request."

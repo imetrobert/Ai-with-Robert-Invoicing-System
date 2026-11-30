@@ -34,7 +34,7 @@ re-explore the repo. For any change, open only the file(s) named below.
 | PDF layout | `src/lib/pdfGenerator.js` |
 | Email sending (EmailJS; template Subject is `{{subject}}`) | `src/lib/emailService.js` |
 | EmailJS quota log (200 per cycle, resets on the 10th) | `src/lib/emailLog.js` + table `email_send_log` |
-| Email header banners (images, because Gmail dark mode inverts HTML) | `scripts/build_email_banners.py` (Pillow) writes `public/logos/email-<brand>-<lang>.png`; re-run if colours, logos or wording change |
+| Email header banners (images, because Gmail dark mode inverts HTML) | `scripts/build_email_banners.py` (Pillow) writes `public/logos/email-<brand>-<lang>.png`; if colours, logos or wording change, run Actions, **Rebuild email banners** (opens a PR; no computer needed) |
 | GST/QST registration numbers (blank until Robert has them; fill in and they print everywhere) | `src/lib/taxNumbers.js` (recipe "Add the GST/QST numbers" in `docs/common-edits.md`) |
 | Due dates, overdue, reminders, accountant CSV | `invoiceUtils.js` (`daysOverdue`), `emailService.js` (`reminder`), `accountantExport.js`; recipes in `docs/common-edits.md` |
 | Supabase client | `src/lib/supabase.js` |
@@ -70,7 +70,7 @@ Recipes for the likely edits are in `docs/common-edits.md`. Safety checks: `node
 
 - Wording change on a client document: `src/lib/i18n.js` only (EN + FR together).
 - Payment terms: there is no fixed "payment terms" paragraph. The terms picker (Net 15, Net 30, ...) is `PAYMENT_TERMS` in `src/lib/invoiceUtils.js` (internal, sets the due date); payment instructions are typed per invoice in the Notes field (printed under NOTES). Fixed client wording such as `thanks`, `questions`, `notes`, `dueDate`, `totalDue` is in `i18n.js`; to add a standing line to every invoice, add a new key in both `en` and `fr` there and print it in `pdfGenerator.js`, `InvoicePublic.jsx` and `InvoiceView.jsx`.
-- Colour/logo change: `src/lib/brands.js`, then re-run `scripts/build_email_banners.py`.
+- Colour/logo change: `src/lib/brands.js`, merge it, then Actions, **Rebuild email banners**, merge the PR it opens.
 - New field on invoices: migration (with grants) + `supabase/schema.sql` +
   `invoice_public_v` if the client page needs it + `InvoiceForm.jsx` + the three
   document renderers (PDF, `InvoicePublic.jsx`, `InvoiceView.jsx`).

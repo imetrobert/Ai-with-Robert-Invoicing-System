@@ -23,8 +23,8 @@ Rate x Quantity is the line total; each line stays editable on the invoice.
 `src/lib/i18n.js`: change the EN and FR strings together. The in-app admin screens stay English.
 
 ## Change brand colours, logo or tagline
-`src/lib/brands.js` (logos in `public/logos/`). Email header banners are images (Gmail dark mode inverts HTML): re-run `scripts/build_email_banners.py`
-(needs a computer with Python and Pillow; if you cannot, leave the banners as they are).
+`src/lib/brands.js` (logos in `public/logos/`). Email header banners are images (Gmail dark mode inverts HTML): rebuild the four banner pictures:
+GitHub, **Actions**, **Rebuild email banners**, **Run workflow** (merge the colour or wording change first). It needs no computer: it opens a pull request on the branch `bot/email-banners` (if no PR appears, open that branch and tap Compare and pull request); check the four pictures under Files changed, merge, wait for Deploy, reload the app in Safari. Its PR does not run the other checks (GitHub's rule), which is fine for pictures.
 
 ## Tax rates or invoice numbers
 `src/lib/invoiceUtils.js`: `getProvinceTaxRate` (QC 14.975 = GST 5 + QST 9.975, ON 13, Atlantic 15, others 5), `generateInvoiceNumber`
