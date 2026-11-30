@@ -17,7 +17,7 @@ export const BRANDS = {
   seniors: {
     id: 'seniors',
     label: 'Seniors',
-    name: 'AI with Robert',
+    name: 'AI With Robert',
     tagline: 'AI & Technology Training for Seniors',
     taglineFr: 'Formation en IA et en technologie pour aînés',
     website: 'seniors.aiwithrobert.com',
@@ -31,7 +31,7 @@ export const BRANDS = {
   business: {
     id: 'business',
     label: 'Business',
-    name: 'AI with Robert',
+    name: 'AI With Robert',
     tagline: 'AI Consulting & Automation for Small Business',
     taglineFr: 'Conseil et automatisation en IA pour petites entreprises',
     website: 'biz.aiwithrobert.com',

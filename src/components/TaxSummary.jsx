@@ -159,7 +159,7 @@ export default function TaxSummary({ session }) {
 
           {/* Report title (shows on print) */}
           <div className="print-header" style={{ display: 'none' }}>
-            <h2 style={{ margin: 0 }}>AI with Robert — Tax Summary {taxYear}</h2>
+            <h2 style={{ margin: 0 }}>AI With Robert — Tax Summary {taxYear}</h2>
             <p style={{ margin: '4px 0 0', color: '#64748b' }}>{statusLabels[statusFilter]} · Generated {new Date().toLocaleDateString('en-CA')}</p>
           </div>
 
