@@ -2,7 +2,7 @@ name: Rebuild email banners
 
 # Manual only: Actions, Rebuild email banners, Run workflow.
 # Rebuilds public/logos/email-<brand>-<lang>.png from scripts/build_email_banners.py (needs Pillow, so a phone cannot do it).
-# It never touches main: changed pictures go to the branch bot/email-banners and a pull request is opened for you to look at and merge.
+# It never touches main: changed pictures go to the branch bot/email-banners; the run summary shows the link to create the pull request (Actions cannot open it here).
 # Run it after changing brand colours, logos or wording in src/lib/brands.js or scripts/build_email_banners.py (merge those first).
 on:
   workflow_dispatch:
