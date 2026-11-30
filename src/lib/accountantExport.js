@@ -47,7 +47,7 @@ export function buildAccountantCsv(invoices, { year, period = 'all', includeLabe
   const by = summarizeByBrand(invoices)
   const all = Object.values(by).reduce((a, o) => ({ count: a.count + o.count, taxable: round2(a.taxable + o.taxable), gst: round2(a.gst + o.gst), hst: round2(a.hst + o.hst), qst: round2(a.qst + o.qst), total: round2(a.total + o.total) }), { count: 0, taxable: 0, gst: 0, hst: 0, qst: 0, total: 0 })
   const lines = []
-  lines.push(['AI with Robert - accountant package'].map(esc).join(','))
+  lines.push(['AI With Robert - accountant package'].map(esc).join(','))
   lines.push(['Period', `${year} ${q.label}`, 'Includes', includeLabel].map(esc).join(','))
   lines.push('')
   lines.push(['SUMMARY', 'Invoices', 'Revenue before tax', 'GST to CRA', 'HST to CRA', 'QST to Revenu Quebec', 'Total billed'].map(esc).join(','))

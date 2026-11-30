@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 
 // "Request access" link: opens an email to Robert with the app and URL filled in.
-const APP_NAME = 'AI with Robert Invoicing'
+const APP_NAME = 'AI With Robert Invoicing'
 const APP_URL = 'https://invoices.aiwithrobert.com'
 const REQUEST_ACCESS_HREF =
   'mailto:robert@imetrobert.com?subject=' + encodeURIComponent('Access request: ' + APP_NAME) +
@@ -28,11 +28,11 @@ export default function Login() {
       <div className="login-card">
         <img
           src="https://aiwithrobert.com/logo.PNG"
-          alt="AI with Robert"
+          alt="AI With Robert"
           className="login-logo"
           onError={e => { e.target.style.display = 'none' }}
         />
-        <h1 className="login-title">AI with Robert</h1>
+        <h1 className="login-title">AI With Robert</h1>
         <p className="login-subtitle">Admin Portal — Secure Access</p>
 
         {error && <div className="login-error">{error}</div>}

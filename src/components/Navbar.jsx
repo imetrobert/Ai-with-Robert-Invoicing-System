@@ -14,12 +14,12 @@ export default function Navbar({ session }) {
       <Link to="/" className="navbar-brand">
         <img
           src={`${import.meta.env.BASE_URL}logos/master.png`}
-          alt="AI with Robert"
+          alt="AI With Robert"
           className="navbar-logo"
           onError={e => { e.target.style.display = 'none' }}
         />
         <div className="navbar-title">
-          <span className="navbar-name">AI with Robert</span>
+          <span className="navbar-name">AI With Robert</span>
           <span className="navbar-sub">Invoicing</span>
         </div>
       </Link>

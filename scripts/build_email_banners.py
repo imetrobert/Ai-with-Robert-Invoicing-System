@@ -34,7 +34,7 @@ for bid, b in BRANDS.items():
         td.rounded_rectangle([0, 0, 171, 171], radius=30, fill='#FFFFFF')
         tile.paste(logo, (11, 11), logo)
         img.paste(tile, ((W - 172) // 2, 34), tile)
-        center(d, 226, 'AI with Robert', ImageFont.truetype(FONT, 58), '#FFFFFF')
+        center(d, 226, 'AI With Robert', ImageFont.truetype(FONT, 58), '#FFFFFF')
         center(d, 306, line, ImageFont.truetype(FONT, 38), b['accent'])
         center(d, 362, EMAIL, ImageFont.truetype(FONT, 28), '#C8D3DF')
         out = os.path.join(ROOT, 'public/logos', f'email-{bid}-{lang}.png')

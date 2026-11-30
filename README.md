@@ -1,4 +1,4 @@
-# AI with Robert — Invoicing App
+# AI With Robert — Invoicing App
 
 A private, secure invoicing web app for [AIWithRobert.com](https://aiwithrobert.com), built with React, Vite, Supabase, and deployed to GitHub Pages.
 
@@ -93,7 +93,7 @@ In your GitHub repo → **Settings → Pages**:
 # In the project folder
 git init
 git add .
-git commit -m "Initial commit — AI with Robert Invoicing App"
+git commit -m "Initial commit — AI With Robert Invoicing App"
 git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git
 git push -u origin main
 ```

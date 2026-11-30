@@ -79,7 +79,7 @@ function drawHeader(doc, pageW, margin, logoData, brand) {
   doc.setTextColor(...BRAND.white)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(18)
-  doc.text('AI with Robert', margin + 32, 20)
+  doc.text('AI With Robert', margin + 32, 20)
   // Which business this invoice is for — in the brand's accent colour.
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(12)
