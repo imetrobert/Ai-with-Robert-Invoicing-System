@@ -1,0 +1,16 @@
+# History and decisions (for free Claude)
+
+Read this only to learn WHY something is the way it is, or before reversing a decision. The current rules and recipes are in `CLAUDE.md` and `docs/common-edits.md`; always open the real file before editing. Condensed on 2026-12-01 from Robert's working notes. This repo is public, so no personal, financial or account details are kept here. When a significant change is made, add one dated line at the end.
+
+## What this is
+invoices.aiwithrobert.com (repo imetrobert/Ai-with-Robert-Invoicing-System): React + Vite + Supabase + jsPDF + EmailJS invoicing app built for iPhone (HashRouter on GitHub Pages). Makes no AI API calls (survey tooling moved to the toolkit on 2026-11-11).
+
+## Decisions and why
+- Both brands bill under the AIWithRobert master corp; numbers `AWR-YYYYMM-001` (Seniors) and `AWR-B-YYYYMM-001` (Business). Client documents are EN and Quebec FR; admin UI English.
+- Name reads "AI With Robert" (capital W) everywhere client-facing since 2026-11-29; email banners are PNG images (Gmail dark mode inverts HTML) built by scripts/build_email_banners.py or the manual "Rebuild email banners" workflow (compares pixels, pushes branch bot/email-banners, never writes to main).
+- BUSINESS_SERVICES mirrors the Business site pricing; keep equal to the site and the toolkit's FX_PRICE.
+- Lead handoff: "Import a lead" reads site_inquiries and waitlist_requests (hides leads deleted or archived in the toolkit); the toolkit's "Create invoice" opens #/invoice/new with brand, lead_name, lead_email, lead_org, lead_lang. Picking a returning client pre-fills their usual service lines.
+- Due dates (default Net 15), overdue banner, "Send reminder" email, Accountant CSV on Tax Summary (2026-11-27). GST/QST numbers go in src/lib/taxNumbers.js (blank prints nothing). Tax can be turned off per invoice (gst_enabled); invoice then reads "GST/QST/HST not applicable at this time". docs/common-edits.md has the registration checklist for when sales near the small-supplier threshold, and a REQ business-name note.
+- jsPDF upgraded to 4.x with identical output verified; Dependabot ignores React major upgrades; react-router advisory left (needs v7, private app).
+- Checks: scripts/check_money.mjs, check_prices.py, check_due_and_export.mjs, check_usual_services.mjs; Checks workflow weekly, never blocks deploy. Deploy = merge to main. A phone with a cached old app keeps the old email layout until it reloads.
+- Not built: partial payments, credit notes, recurring invoices.
