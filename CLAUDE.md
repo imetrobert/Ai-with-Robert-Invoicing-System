@@ -80,3 +80,5 @@ Recipes for the likely edits are in `docs/common-edits.md`. Safety checks: `node
   routine changes.
 
 If something breaks (red check, failed run, no access): `docs/if-something-breaks.md` (open it first).
+
+Decisions and history (why things are the way they are; read only when asked why or before reversing a decision): `docs/HISTORY.md`.
