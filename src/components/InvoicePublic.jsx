@@ -201,7 +201,7 @@ export default function InvoicePublic() {
             {invoice.notes && (
               <div style={{ marginTop: 20, padding: '12px 14px', background: 'var(--bg)', borderLeft: '3px solid var(--blue)', borderRadius: 4 }}>
                 <div style={{ fontSize: 10, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 5 }}>{L('notes')}</div>
-                <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0 }}>{invoice.notes}</p>
+                <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0, whiteSpace: 'pre-line' }}>{invoice.notes}</p>
               </div>
             )}
           </div>

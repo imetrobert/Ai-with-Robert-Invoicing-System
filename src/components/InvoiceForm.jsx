@@ -413,7 +413,17 @@ export default function InvoiceForm() {
 
     let result
     if (isEditing) result = await supabase.from('invoices').update(payload).eq('id', id)
-    else result = await supabase.from('invoices').insert([payload]).select().single()
+    else {
+      result = await supabase.from('invoices').insert([payload]).select().single()
+      // The number was picked when the form opened. If another invoice took it since (a second tab, or a save
+      // from another device), take the next free number and save again instead of showing "duplicate key".
+      for (let tries = 0; tries < 3 && result.error && /invoice_number/.test(result.error.message || ''); tries++) {
+        const { data: nums } = await supabase.from('invoices').select('invoice_number')
+        payload.invoice_number = generateInvoiceNumber((nums || []).map(r => r.invoice_number), brand)
+        setInvoiceNumber(payload.invoice_number)
+        result = await supabase.from('invoices').insert([payload]).select().single()
+      }
+    }
 
     if (result.error) { setError(result.error.message); setSaving(false); return }
     navigate(isEditing ? `/invoice/${id}` : result.data?.id ? `/invoice/${result.data.id}` : '/')

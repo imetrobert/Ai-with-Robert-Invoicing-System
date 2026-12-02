@@ -15,3 +15,10 @@ invoices.aiwithrobert.com (repo imetrobert/Ai-with-Robert-Invoicing-System): Rea
 - Checks: scripts/check_money.mjs, check_prices.py, check_due_and_export.mjs, check_usual_services.mjs; Checks workflow weekly, never blocks deploy. Deploy = merge to main. A phone with a cached old app keeps the old email layout until it reloads.
 - Not built: partial payments, credit notes, recurring invoices.
 - 2026-12-01: new invoice can open with a toolkit quote filled in: URL parameters quote=<service-id>*<qty>,... and discount=<dollars> (bundle saving, applied as a fixed-amount discount), read by quoteLines() and applyQuoteDiscount() in src/components/InvoiceForm.jsx next to applyLeadParams(). Rates always come from BUSINESS_SERVICES; unknown ids are skipped. Sent by the toolkit's fxQuoteParams(). If a BUSINESS_SERVICES id is renamed, update fxQuoteParams in the toolkit too.
+
+## 2026-12-02: audit fixes
+- New invoice: if its number was taken by another save since the form opened (second tab or device), the save takes the next free number and retries, instead of failing with "duplicate key".
+- Invoice numbers use the month in Montreal time (`todayET`), not the device clock.
+- Emailing a Draft now marks it Sent, so overdue tracking and the reminder button apply to it.
+- Email: client name, service names, descriptions and notes are HTML-escaped and keep their line breaks (`src/lib/html.js`); the client page and the internal view keep line breaks in Notes too. The PDF already did.
+- `scripts/check_money.mjs` checks the escaping. No database change.
