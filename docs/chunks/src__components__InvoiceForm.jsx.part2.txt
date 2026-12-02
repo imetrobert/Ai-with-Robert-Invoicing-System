@@ -1,4 +1,13 @@
-[src/components/InvoiceForm.jsx lines 543-799; generated piece, edit src/components/InvoiceForm.jsx itself]
+[src/components/InvoiceForm.jsx lines 544-809; generated piece, edit src/components/InvoiceForm.jsx itself]
+
+              <AutocompleteField
+                label="Client Email"
+                type="email"
+                value={clientEmail}
+                onChange={setClientEmail}
+                suggestions={emailSuggestions}
+                placeholder="client@email.com"
+              />
 
               <div className="form-group" style={{ maxWidth: 240 }}>
                 <label className="form-label">Date of Service <span className="required">*</span></label>
