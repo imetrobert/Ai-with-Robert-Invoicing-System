@@ -246,10 +246,13 @@ export default function InvoiceForm() {
     leadApplied.current = true
     const lead = { site: brand, name, email, organization: (searchParams.get('lead_org') || '').trim(), language: searchParams.get('lead_lang') === 'fr' ? 'fr' : 'en', extra: {} }
     const em = email.toLowerCase()
+    const quoted = quoteLines()
+    if (quoted) applyQuoteDiscount()
     const matches = rows.filter(r => (em && String(r.client_email || '').toLowerCase() === em) || (!em && r.client_name === name))
     if (matches.length) {
       importLead(lead, true)
-      prefillUsualServices(matches)
+      if (quoted) setLineItems(quoted)
+      else prefillUsualServices(matches)
       const c = matches[0]
       if (c.address_line1) setAddressLine1(c.address_line1)
       setAddressLine2(c.address_line2 || '')
@@ -263,6 +266,28 @@ export default function InvoiceForm() {
       if (data && data[0]) { lead.extra = data[0].extra || {}; lead.services = data[0].services || [] }
     }
     importLead(lead)
+    if (quoted) setLineItems(quoted)
+  }
+
+  // The toolkit's "Create invoice (quoted ... filled in)" button passes the proposal's lines as
+  // quote=service-id*quantity,... and the bundle saving as discount=<dollars> (fxQuoteParams() in the toolkit).
+  // Unknown ids are skipped; rates always come from this app's own catalog.
+  function quoteLines() {
+    const q = (searchParams.get('quote') || '').trim()
+    if (!q) return null
+    const catalog = getServices('business')
+    const lines = q.split(',').map(part => {
+      const [sid, n] = part.split('*')
+      const svc = catalog.find(c => c.id === (sid || '').trim())
+      if (!svc) return null
+      return { ...EMPTY_LINE('business'), service_id: svc.id, service_name: svc.name, description: svc.description || '', rate: svc.rate, quantity: Math.max(1, parseInt(n, 10) || 1) }
+    }).filter(Boolean)
+    return lines.length ? lines : null
+  }
+
+  function applyQuoteDiscount() {
+    const d = parseFloat(searchParams.get('discount') || '')
+    if (d > 0) { setDiscountType('amount'); setDiscountValue(String(d)) }
   }
 
   function importLead(l, skipLines) {
