@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { amountPaid, balanceDue, isPartlyPaid } from '../lib/payments'
 import { useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { generateInvoicePDF } from '../lib/pdfGenerator'
@@ -191,10 +192,18 @@ export default function InvoicePublic() {
               {invoice.gst_enabled && (
                 <div className="totals-row"><span>{taxLabel} ({fmtPct(taxRate, lang)})</span><span>{money(invoice.gst_amount || 0)}</span></div>
               )}
-              <div className="totals-row total">
-                <span>{L('totalDueCad')}</span>
-                <span>{money(invoice.total || 0)}</span>
-              </div>
+              {isPartlyPaid(invoice) ? (
+                <>
+                  <div className="totals-row"><span>{L('invoiceTotal')}</span><span>{money(invoice.total || 0)}</span></div>
+                  <div className="totals-row" style={{ color: 'var(--success)' }}><span>{L('amountPaid')}</span><span>-{money(amountPaid(invoice))}</span></div>
+                  <div className="totals-row total"><span>{L('balanceDueCad')}</span><span>{money(balanceDue(invoice))}</span></div>
+                </>
+              ) : (
+                <div className="totals-row total">
+                  <span>{L('totalDueCad')}</span>
+                  <span>{money(invoice.total || 0)}</span>
+                </div>
+              )}
             </div>
 
             {/* Notes */}

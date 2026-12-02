@@ -68,6 +68,11 @@ create table if not exists public.invoices (
   -- Added 2026-11-27 (see migrations/20261127120000_add_due_date_and_reminders.sql)
   due_date           date,
   reminded_at        timestamp with time zone,
+  -- Added 2026-12-02 (see migrations/20261202120000_payments_recurring_reminders.sql)
+  payments           jsonb                    not null default '[]'::jsonb,
+  repeat_monthly     boolean                  not null default false,
+  repeat_next        date,
+  auto_reminded_at   timestamp with time zone,
   constraint invoices_language_check check (language in ('en', 'fr')),
   constraint invoices_brand_check check (brand in ('seniors', 'business')),
   constraint invoices_pkey primary key (id),
@@ -180,7 +185,8 @@ with (security_invoker = on) as
     brand,
     client_company,
     language,
-    due_date
+    due_date,
+    payments
    from invoices;
 
 revoke all on table public.invoice_public_v from anon, authenticated, public;
@@ -276,5 +282,23 @@ create policy "Authenticated users only" on public.email_send_log
   to authenticated
   using (auth.role() = 'authenticated'::text)
   with check (auth.role() = 'authenticated'::text);
+
+-- Added 2026-12-02 (see migrations/20261202120000_payments_recurring_reminders.sql)
+-- Automatic reminder switch and delay, one row.
+create table if not exists public.invoice_settings (
+  id             int primary key default 1 check (id = 1),
+  auto_reminders boolean not null default false,
+  reminder_days  int not null default 3 check (reminder_days between 1 and 60),
+  updated_at     timestamptz not null default now()
+);
+insert into public.invoice_settings (id) values (1) on conflict (id) do nothing;
+alter table public.invoice_settings enable row level security;
+grant select, insert, update on table public.invoice_settings to authenticated;
+grant all on table public.invoice_settings to service_role;
+drop policy if exists "invoicing app only" on public.invoice_settings;
+create policy "invoicing app only" on public.invoice_settings
+  for all to authenticated
+  using (public.has_app_access('invoicing'))
+  with check (public.has_app_access('invoicing'));
 
 notify pgrst, 'reload schema';

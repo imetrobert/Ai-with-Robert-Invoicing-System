@@ -7,6 +7,7 @@ import { getServices } from '../lib/services'
 import LeadImport, { suggestServiceIds } from './LeadImport'
 import { usualServiceLines } from '../lib/usualServices'
 import { BRAND_LIST, DEFAULT_BRAND, brandOf } from '../lib/brands'
+import { nextMonthly } from '../lib/recurring'
 import { generateInvoiceNumber, calculateTotals, formatCAD, getProvinceTaxLabel, getProvinceTaxRate, CANADIAN_PROVINCES, PAYMENT_TERMS, DEFAULT_TERMS_DAYS, addDays, todayET } from '../lib/invoiceUtils'
 
 // Business lines are open-ended (service name + description + qty x rate), so they
@@ -164,6 +165,7 @@ export default function InvoiceForm() {
     supabase.auth.getSession().then(({ data: { session } }) => setSession(session))
     fetchClients()
     if (isEditing) loadInvoice()
+    else if (searchParams.get('from')) copyFrom(searchParams.get('from'), searchParams.get('repeat') === '1')
   }, [id])
 
   // New invoices: (re)generate the number whenever the brand changes, because each
@@ -234,6 +236,37 @@ export default function InvoiceForm() {
     setDueDate(data.due_date || '')
     setStatus(data.status || 'draft')
     setLoading(false)
+  }
+
+  // Duplicate (#/invoice/new?from=<id>) and the monthly copy (&repeat=1): same client, services, discount,
+  // tax and notes; a new number, today's date (or the repeat date) and Draft. Payments are never copied.
+  const repeatSource = useRef(null)
+  async function copyFrom(fromId, isRepeat) {
+    const { data } = await supabase.from('invoices').select('*').eq('id', fromId).single()
+    if (!data) return
+    leadApplied.current = true
+    setBrand(brandOf(data).id)
+    setLanguage(data.language === 'fr' ? 'fr' : 'en')
+    setClientCompany(data.client_company || '')
+    setClientName(data.client_name)
+    setClientEmail(data.client_email || '')
+    setProvince(data.province || '')
+    setAddressLine1(data.address_line1 || '')
+    setAddressLine2(data.address_line2 || '')
+    setAddressCity(data.address_city || '')
+    setAddressPostal(data.address_postal || '')
+    const date = isRepeat && data.repeat_next ? data.repeat_next : todayET()
+    setServiceDate(date)
+    setDueDate(addDays(date > todayET() ? date : todayET(), DEFAULT_TERMS_DAYS))
+    setLineItems(data.services?.length
+      ? data.services.map(s => ({ ...s, _id: Math.random().toString(36).slice(2), people: s.people || 1 }))
+      : [EMPTY_LINE(brandOf(data).id)])
+    setDiscountType(data.discount_type || 'none')
+    setDiscountValue(data.discount_value || '')
+    setGstEnabled(data.gst_enabled || false)
+    setNotes(data.notes || '')
+    setStatus('draft')
+    if (isRepeat) repeatSource.current = data
   }
 
   // Fill the client block (and a suggested service line) from a saved inquiry or waitlist sign-up.
@@ -426,6 +459,11 @@ export default function InvoiceForm() {
     }
 
     if (result.error) { setError(result.error.message); setSaving(false); return }
+    // A monthly copy was made: the original now offers the following month.
+    if (!isEditing && repeatSource.current) {
+      const src = repeatSource.current
+      await supabase.from('invoices').update({ repeat_next: nextMonthly(src.repeat_next || src.service_date) }).eq('id', src.id)
+    }
     navigate(isEditing ? `/invoice/${id}` : result.data?.id ? `/invoice/${result.data.id}` : '/')
   }
 

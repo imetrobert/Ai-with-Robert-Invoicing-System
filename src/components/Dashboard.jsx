@@ -2,17 +2,19 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import Navbar from './Navbar'
-import { formatCAD, formatDateShort, STATUS_COLORS, utcToETDateStr, daysOverdue } from '../lib/invoiceUtils'
+import { formatCAD, formatDateShort, STATUS_COLORS, utcToETDateStr, daysOverdue, todayET } from '../lib/invoiceUtils'
+import { amountPaid, balanceDue, isPartlyPaid } from '../lib/payments'
+import { dueForRepeat } from '../lib/recurring'
 import { BRANDS, BRAND_LIST, brandOf } from '../lib/brands'
 
 // Totals for a list of invoices (paid = collected, everything else = outstanding)
+// Collected counts partial payments too; outstanding is what is still owed (drafts included, as before).
 function summarize(list) {
-  const paid = list.filter(i => i.status === 'paid')
   const open = list.filter(i => i.status !== 'paid')
   return {
     count: list.length,
-    collected: paid.reduce((s, i) => s + (i.total || 0), 0),
-    outstanding: open.reduce((s, i) => s + (i.total || 0), 0),
+    collected: list.reduce((s, i) => s + amountPaid(i), 0),
+    outstanding: open.reduce((s, i) => s + balanceDue(i), 0),
     openCount: open.length,
   }
 }
@@ -183,7 +185,8 @@ export default function Dashboard() {
         total, subtotal, discount_type, discount_value, discount_amount,
         gst_enabled, gst_amount,
         province, address_line1, address_line2, address_city, address_postal,
-        status, emailed_at, email_log, view_count, notes
+        status, emailed_at, email_log, view_count, notes,
+        due_date, reminded_at, payments, repeat_monthly, repeat_next
       `)
       .order('created_at', { ascending: false })
     if (!error) setInvoices(data || [])
@@ -270,6 +273,7 @@ export default function Dashboard() {
   ].filter(Boolean).length
 
   const overdueList = brandInvoices.filter(i => daysOverdue(i) > 0)
+  const repeatList = brandInvoices.filter(i => dueForRepeat(i, todayET()))
   const viewStats = summarize(brandInvoices)
   const totalRevenue = viewStats.collected
   const outstanding  = viewStats.outstanding
@@ -358,9 +362,23 @@ export default function Dashboard() {
 
         {overdueList.length > 0 && statusFilter !== 'overdue' && (
           <button className="alert alert-error" style={{ width: '100%', textAlign: 'left', cursor: 'pointer', marginBottom: 12 }} onClick={() => { setStatusFilter('overdue'); setFiltersOpen(false) }}>
-            <strong>{overdueList.length} overdue invoice{overdueList.length !== 1 ? 's' : ''}</strong> · {formatCAD(overdueList.reduce((s, i) => s + (i.total || 0), 0))} · tap to review and send reminders
+            <strong>{overdueList.length} overdue invoice{overdueList.length !== 1 ? 's' : ''}</strong> · {formatCAD(overdueList.reduce((s, i) => s + balanceDue(i), 0))} · tap to review and send reminders
           </button>
         )}
+
+        {repeatList.length > 0 && (
+          <div className="card" style={{ padding: '10px 14px', marginBottom: 10 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 6 }}>Ready to repeat this month</div>
+            {repeatList.map(inv => (
+              <div key={inv.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: '1px solid var(--border)', fontSize: 13 }}>
+                <span>{inv.client_company || inv.client_name} · {formatCAD(inv.total || 0)}</span>
+                <Link className="btn btn-navy btn-sm" to={`/invoice/new?from=${inv.id}&repeat=1`}>Create draft</Link>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <ReminderSettings />
 
         <div className="stats-grid">
           <StatCard label={brandView === 'all' ? 'Invoices (both)' : `${BRANDS[brandView].label} invoices`} value={brandInvoices.length} />
@@ -660,6 +678,7 @@ export default function Dashboard() {
                         </span>
                       )}
                       {late > 0 && <span className="badge badge-overdue" style={{ padding: '1px 8px', fontSize: 10 }}>Overdue {late}d</span>}
+                      {isPartlyPaid(inv) && <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--success)' }}>Paid {formatCAD(amountPaid(inv))} · {formatCAD(balanceDue(inv))} left</span>}
                       {isSent && (
                         <span className="unpaid-tag">
                           <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
@@ -701,6 +720,39 @@ function StatCard({ label, value, accent, warn }) {
       <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.5px', color: 'var(--muted)', marginBottom: 3 }}>{label}</div>
       <div style={{ fontSize: 17, fontWeight: 700, color: accent ? 'var(--success)' : warn ? 'var(--danger)' : 'var(--navy)', fontFamily: 'monospace', wordBreak: 'break-all' }}>
         {value}
+      </div>
+    </div>
+  )
+}
+
+// Automatic reminders: on/off and how many days after the due date (table invoice_settings). The daily
+// "Payment reminders" workflow (scripts/send-reminders.mjs) reads these and sends one reminder per invoice.
+function ReminderSettings() {
+  const [cfg, setCfg] = useState(null)
+  const [missing, setMissing] = useState(false)
+  useEffect(() => {
+    supabase.from('invoice_settings').select('*').eq('id', 1).maybeSingle().then(({ data, error }) => {
+      if (error) setMissing(true); else setCfg(data || { id: 1, auto_reminders: false, reminder_days: 3 })
+    })
+  }, [])
+  async function save(next) {
+    const row = { ...cfg, ...next, id: 1, updated_at: new Date().toISOString() }
+    setCfg(row)
+    await supabase.from('invoice_settings').upsert(row)
+  }
+  if (missing || !cfg) return null
+  return (
+    <div className="card" style={{ padding: '10px 14px', marginBottom: 10, fontSize: 13 }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+        <input type="checkbox" checked={!!cfg.auto_reminders} onChange={e => save({ auto_reminders: e.target.checked })} />
+        Automatic payment reminders
+      </label>
+      <div style={{ color: 'var(--muted)', marginTop: 4 }}>
+        {cfg.auto_reminders ? 'On: ' : 'Off. When on: '}one reminder email per unpaid invoice,{' '}
+        <select value={cfg.reminder_days} onChange={e => save({ reminder_days: Number(e.target.value) })} style={{ fontSize: 13 }}>
+          {[1, 3, 5, 7, 14].map(d => <option key={d} value={d}>{d}</option>)}
+        </select>{' '}
+        day(s) after its due date, sent each morning. Reminders you send by hand still work as before.
       </div>
     </div>
   )

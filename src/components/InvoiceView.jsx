@@ -7,7 +7,9 @@ import { generateInvoicePDF } from '../lib/pdfGenerator'
 import { sendInvoiceEmail } from '../lib/emailService'
 import { brandOf, brandCssVars, CONTACT } from '../lib/brands'
 import { t, langOf } from '../lib/i18n'
-import { formatCAD, formatDate, formatDateShort, STATUS_COLORS, daysOverdue, getProvinceTaxLabel, getProvinceTaxRate, utcToETDateStr } from '../lib/invoiceUtils'
+import { formatCAD, formatDate, formatDateShort, STATUS_COLORS, daysOverdue, getProvinceTaxLabel, getProvinceTaxRate, utcToETDateStr, todayET } from '../lib/invoiceUtils'
+import { amountPaid, balanceDue, isPartlyPaid, paymentsOf, withPayment, withoutPayment } from '../lib/payments'
+import { nextMonthly } from '../lib/recurring'
 
 export default function InvoiceView() {
   const { id } = useParams()
@@ -22,6 +24,40 @@ export default function InvoiceView() {
   const [deleting, setDeleting] = useState(false)
   const [statusSaving, setStatusSaving] = useState(false)
   const [showResendModal, setShowResendModal] = useState(false)
+  // Record a payment (partial or full)
+  const [payAmount, setPayAmount] = useState('')
+  const [payDate, setPayDate] = useState(todayET())
+  const [payMethod, setPayMethod] = useState('')
+  const [payMsg, setPayMsg] = useState(null)
+
+  async function savePayments(next) {
+    const { error } = await supabase.from('invoices').update(next).eq('id', id)
+    if (error) { setPayMsg({ type: 'error', text: error.message }); return false }
+    setInvoice(prev => ({ ...prev, ...next }))
+    return true
+  }
+  async function addPayment() {
+    const amount = parseFloat(payAmount)
+    if (!(amount > 0)) { setPayMsg({ type: 'error', text: 'Enter the amount received.' }); return }
+    const next = withPayment(invoice, { date: payDate, amount, method: payMethod })
+    if (await savePayments(next)) {
+      setPayAmount(''); setPayMethod('')
+      const left = balanceDue({ ...invoice, ...next })
+      setPayMsg({ type: 'success', text: next.status === 'paid' ? 'Payment recorded. Fully paid: marked as Paid.' : `Payment recorded. ${formatCAD(left)} left to pay.` })
+      if (next.status === 'paid' && invoice.client_email) setShowResendModal(true)
+    }
+  }
+  async function removePayment(i) {
+    if (!window.confirm('Remove this payment?')) return
+    if (await savePayments(withoutPayment(invoice, i))) setPayMsg({ type: 'success', text: 'Payment removed.' })
+  }
+  async function toggleRepeat() {
+    const on = !invoice.repeat_monthly
+    const next = { repeat_monthly: on, repeat_next: on ? (invoice.repeat_next || nextMonthly(invoice.service_date)) : invoice.repeat_next }
+    const { error } = await supabase.from('invoices').update(next).eq('id', id)
+    if (!error) setInvoice(prev => ({ ...prev, ...next }))
+    else setPayMsg({ type: 'error', text: error.message })
+  }
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => setSession(session))
@@ -149,6 +185,7 @@ export default function InvoiceView() {
 
         <div className="invoice-actions">
           <Link to={`/invoice/${id}/edit`} className="btn btn-ghost btn-sm">Edit</Link>
+          <Link to={`/invoice/new?from=${id}`} className="btn btn-ghost btn-sm">Duplicate</Link>
           <button className="btn btn-primary btn-sm" onClick={handlePDF} disabled={pdfLoading}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             {pdfLoading ? 'Generating…' : 'Download PDF'}
@@ -260,7 +297,15 @@ export default function InvoiceView() {
                 {invoice.gst_enabled && (
                   <div className="totals-row"><span>{taxLabel} ({taxRate}%)</span><span>{formatCAD(invoice.gst_amount || 0)}</span></div>
                 )}
-                <div className="totals-row total"><span>Total Due (CAD)</span><span>{formatCAD(invoice.total || 0)}</span></div>
+                {isPartlyPaid(invoice) ? (
+                  <>
+                    <div className="totals-row"><span>Invoice total</span><span>{formatCAD(invoice.total || 0)}</span></div>
+                    <div className="totals-row" style={{ color: 'var(--success)' }}><span>Amount paid</span><span>-{formatCAD(amountPaid(invoice))}</span></div>
+                    <div className="totals-row total"><span>Balance due (CAD)</span><span>{formatCAD(balanceDue(invoice))}</span></div>
+                  </>
+                ) : (
+                  <div className="totals-row total"><span>Total Due (CAD)</span><span>{formatCAD(invoice.total || 0)}</span></div>
+                )}
               </div>
             </div>
           </div>
@@ -281,6 +326,39 @@ export default function InvoiceView() {
                 {STATUS_COLORS[s].label}
               </button>
             ))}
+          </div>
+        </div>
+
+        <div className="card" style={{ marginTop: 12, padding: '12px 16px' }}>
+          <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, marginBottom: 8 }}>
+            Payments received · {formatCAD(amountPaid(invoice))} of {formatCAD(invoice.total || 0)} · {formatCAD(balanceDue(invoice))} left
+          </div>
+          {paymentsOf(invoice).map((p, i) => (
+            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, padding: '4px 0', borderBottom: '1px solid var(--border)' }}>
+              <span>{formatDateShort(p.date)}{p.method ? ` · ${p.method}` : ''}</span>
+              <span>{formatCAD(p.amount)} <button className="btn btn-ghost btn-sm" onClick={() => removePayment(i)} aria-label="Remove this payment">✕</button></span>
+            </div>
+          ))}
+          {balanceDue(invoice) > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+              <input className="form-input" type="number" inputMode="decimal" min="0" step="0.01" placeholder={`Amount (max ${balanceDue(invoice)})`} value={payAmount} onChange={e => setPayAmount(e.target.value)} />
+              <input className="form-input" type="date" value={payDate} onChange={e => setPayDate(e.target.value)} />
+              <input className="form-input" placeholder="How (Interac, cheque…), optional" value={payMethod} onChange={e => setPayMethod(e.target.value)} />
+              <button className="btn btn-navy btn-sm" onClick={addPayment}>Record payment</button>
+            </div>
+          )}
+          {payMsg && <div className={`alert alert-${payMsg.type === 'success' ? 'success' : 'error'}`} style={{ marginTop: 8 }}>{payMsg.text}</div>}
+        </div>
+
+        <div className="card" style={{ marginTop: 12, padding: '12px 16px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+            <input type="checkbox" checked={!!invoice.repeat_monthly} onChange={toggleRepeat} />
+            Repeat monthly
+          </label>
+          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
+            {invoice.repeat_monthly
+              ? `The dashboard offers next month's copy on ${formatDate(invoice.repeat_next)}. You review it before it is sent.`
+              : 'For monthly clients: the dashboard reminds you each month and makes the new draft in one tap.'}
           </div>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import jsPDF from 'jspdf'
+import { amountPaid, balanceDue, isPartlyPaid } from './payments'
 import autoTable from 'jspdf-autotable'
 import { formatCAD, formatDate, utcToETDateStr, getProvinceTaxLabel, getProvinceTaxRate } from './invoiceUtils'
 import { t, langOf, fmtPct, pdfSafe } from './i18n'
@@ -203,7 +204,8 @@ function _drawTotals(doc, invoice, margin, pageW) {
   const totalsY = doc.lastAutoTable.finalY + 8
   const totalsX = pageW - margin - 70
   const totalsW = 70
-  const rowCount = 1 + (invoice.discount_amount > 0 ? 1 : 0) + (invoice.gst_enabled ? 1 : 0)
+  const partly = isPartlyPaid(invoice)
+  const rowCount = 1 + (invoice.discount_amount > 0 ? 1 : 0) + (invoice.gst_enabled ? 1 : 0) + (partly ? 2 : 0)
 
   doc.setFillColor(...BRAND.white)
   doc.roundedRect(totalsX, totalsY, totalsW, rowCount * 8 + 14, 3, 3, 'F')
@@ -233,6 +235,10 @@ function _drawTotals(doc, invoice, margin, pageW) {
     const taxRate  = getProvinceTaxRate(invoice.province)
     addRow(`${taxLabel} (${pdfSafe(fmtPct(taxRate, LANG))})`, invoice.gst_amount || 0)
   }
+  if (partly) {
+    addRow(L('invoiceTotal'), invoice.total || 0)
+    addRow(L('amountPaid'), -amountPaid(invoice), [22, 163, 74])
+  }
 
   doc.setDrawColor(...BRAND.lightBlue)
   doc.setLineWidth(0.5)
@@ -242,8 +248,8 @@ function _drawTotals(doc, invoice, margin, pageW) {
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(10)
   doc.setTextColor(...BRAND.navy)
-  doc.text(L('totalDue'), lc, ty + 6.5)
-  doc.text(money(invoice.total || 0), rc, ty + 6.5, { align: 'right' })
+  doc.text(L(partly ? 'balanceDue' : 'totalDue'), lc, ty + 6.5)
+  doc.text(money(partly ? balanceDue(invoice) : (invoice.total || 0)), rc, ty + 6.5, { align: 'right' })
 }
 
 function _drawNotes(doc, invoice, margin, pageW) {

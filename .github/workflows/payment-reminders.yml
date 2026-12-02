@@ -1,0 +1,38 @@
+name: Payment reminders
+# Each weekday morning: one automatic reminder per unpaid invoice that is N days past due, only when
+# "Automatic payment reminders" is on in the dashboard. Script: scripts/send-reminders.mjs.
+# Needs repository secrets SUPABASE_SERVICE_ROLE_KEY and EMAILJS_PRIVATE_KEY (the other ones already exist).
+on:
+  schedule:
+    - cron: '17 14 * * 1-5'   # about 9:17 am Montreal time (10:17 in summer)
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only list what would be sent'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: payment-reminders
+  cancel-in-progress: false
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Bundle the script with the app's email layout
+        run: npx --yes esbuild@0.28 scripts/send-reminders.mjs --bundle --platform=node --format=esm --outfile=reminders.mjs --define:import.meta.env.BASE_URL='"/"'
+      - name: Send reminders
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VITE_EMAILJS_SERVICE_ID: ${{ secrets.VITE_EMAILJS_SERVICE_ID }}
+          VITE_EMAILJS_TEMPLATE_ID: ${{ secrets.VITE_EMAILJS_TEMPLATE_ID }}
+          VITE_EMAILJS_PUBLIC_KEY: ${{ secrets.VITE_EMAILJS_PUBLIC_KEY }}
+          EMAILJS_PRIVATE_KEY: ${{ secrets.EMAILJS_PRIVATE_KEY }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+        run: node reminders.mjs

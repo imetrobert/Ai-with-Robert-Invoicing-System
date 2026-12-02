@@ -32,12 +32,15 @@ re-explore the repo. For any change, open only the file(s) named below.
 | Money, dates, GST/QST (5% / 9.975%), invoice numbering | `src/lib/invoiceUtils.js` |
 | Service catalog and rates | `src/lib/services.js` (`BUSINESS_SERVICES` = Business price list, keep equal to the Pricing section on biz.aiwithrobert.com and FX_PRICE in the toolkit) |
 | PDF layout | `src/lib/pdfGenerator.js` |
-| Email sending (EmailJS; template Subject is `{{subject}}`) | `src/lib/emailService.js` |
+| Email sending (EmailJS; template Subject is `{{subject}}`) | wording and layout `src/lib/emailTemplate.js`, sending `src/lib/emailService.js` |
 | EmailJS quota log (200 per cycle, resets on the 10th) | `src/lib/emailLog.js` + table `email_send_log` |
 | Email header banners (images, because Gmail dark mode inverts HTML) | `scripts/build_email_banners.py` (Pillow) writes `public/logos/email-<brand>-<lang>.png`; if colours, logos or wording change, run Actions, **Rebuild email banners** (makes a branch and a link in the run summary; you tap Create pull request; no computer needed) |
 | GST/QST registration numbers (blank until Robert has them; fill in and they print everywhere) | `src/lib/taxNumbers.js` (recipe "Add the GST/QST numbers" in `docs/common-edits.md`) |
 | Due dates, overdue, reminders, accountant CSV | `invoiceUtils.js` (`daysOverdue`), `emailService.js` (`reminder`), `accountantExport.js`; recipes in `docs/common-edits.md` |
 | Supabase client | `src/lib/supabase.js` |
+| Partial payments (`invoices.payments`), balance due on PDF / client page / email | `src/lib/payments.js`; payments panel in `InvoiceView.jsx` |
+| Monthly repeat ("Repeat monthly", dashboard "Ready to repeat") and Duplicate (`#/invoice/new?from=<id>`) | `src/lib/recurring.js`, `copyFrom()` in `InvoiceForm.jsx` |
+| Automatic payment reminders (switch on the dashboard, table `invoice_settings`; daily workflow "Payment reminders") | `scripts/send-reminders.mjs`, `src/lib/reminderRule.js`; email layout shared with the app in `src/lib/emailTemplate.js` |
 | Import a lead into a new invoice (reads the websites' `site_inquiries` and `waitlist_requests` tables from the toolkit repo's migrations; fills client, brand, language and a suggested service line) | `src/components/LeadImport.jsx` + `importLead()` in `InvoiceForm.jsx` |
 
 ## Components (line counts are large; grep the function, do not read whole files)
@@ -65,7 +68,7 @@ RLS: authenticated users only; anon reaches data only through the RPC/view.
 ## Cheap-edit habits
 
 Recipes for the likely edits are in `docs/common-edits.md`. Safety checks: `node scripts/check_money.mjs` (tax, discounts, invoice numbers) and
-`python3 scripts/check_prices.py` (Business rates equal biz.aiwithrobert.com), `node scripts/check_due_and_export.mjs` (due dates, accountant CSV, tax number format); the weekly "Checks" workflow runs both.
+`python3 scripts/check_prices.py` (Business rates equal biz.aiwithrobert.com), `node scripts/check_due_and_export.mjs` (due dates, accountant CSV, tax number format), `node scripts/check_payments.mjs` (partial payments, monthly repeat, reminder rule); the weekly "Checks" workflow runs both.
 
 
 - Wording change on a client document: `src/lib/i18n.js` only (EN + FR together).
