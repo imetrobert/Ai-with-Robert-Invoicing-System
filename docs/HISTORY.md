@@ -22,3 +22,10 @@ invoices.aiwithrobert.com (repo imetrobert/Ai-with-Robert-Invoicing-System): Rea
 - Emailing a Draft now marks it Sent, so overdue tracking and the reminder button apply to it.
 - Email: client name, service names, descriptions and notes are HTML-escaped and keep their line breaks (`src/lib/html.js`); the client page and the internal view keep line breaks in Notes too. The PDF already did.
 - `scripts/check_money.mjs` checks the escaping. No database change.
+
+## 2026-12-02: partial payments, monthly repeat, automatic reminders, duplicate
+- Partial payments (invoices.payments; balance due on PDF, client page and email, EN/FR), monthly repeat (repeat_monthly, repeat_next; dashboard "Ready to repeat"), Duplicate button, automatic reminders (invoice_settings switch; weekday workflow "Payment reminders", one reminder per invoice).
+- Fixed: the dashboard never loaded due_date, so the overdue banner, filter and tags could not appear. Outstanding and overdue amounts now count what is still owed.
+- Email layout moved to src/lib/emailTemplate.js so the app and the reminder job send the same email.
+- Migration supabase/migrations/20261202120000_payments_recurring_reminders.sql (columns, invoice_settings with grants and has_app_access(invoicing) policy, client view adds payments). Run before deploying.
+- Local builds need placeholder VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY, or the build silently drops the whole app (the missing-settings check throws at load).
