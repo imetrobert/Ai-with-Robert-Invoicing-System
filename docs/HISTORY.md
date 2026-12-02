@@ -29,3 +29,4 @@ invoices.aiwithrobert.com (repo imetrobert/Ai-with-Robert-Invoicing-System): Rea
 - Email layout moved to src/lib/emailTemplate.js so the app and the reminder job send the same email.
 - Migration supabase/migrations/20261202120000_payments_recurring_reminders.sql (columns, invoice_settings with grants and has_app_access(invoicing) policy, client view adds payments). Run before deploying.
 - Local builds need placeholder VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY, or the build silently drops the whole app (the missing-settings check throws at load).
+- 2026-12-02 (later): automatic reminders removed at his request (workflow, script, dashboard switch). Reminders stay manual. The unused invoice_settings table and auto_reminded_at column stay in the database, harmless.
