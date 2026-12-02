@@ -1,4 +1,41 @@
-[src/components/InvoiceForm.jsx lines 544-809; generated piece, edit src/components/InvoiceForm.jsx itself]
+[src/components/InvoiceForm.jsx lines 545-847; generated piece, edit src/components/InvoiceForm.jsx itself]
+
+              <div className="form-row">
+                <div className="form-group">
+                  <label className="form-label">Invoice #</label>
+                  <input className="form-control" value={invoiceNumber} readOnly style={{ background: '#f8fafc', color: 'var(--muted)', fontSize: 14 }} />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Status</label>
+                  <select className="form-control" value={status} onChange={e => setStatus(e.target.value)}>
+                    <option value="draft">Draft</option>
+                    <option value="sent">Sent</option>
+                    <option value="paid">Paid</option>
+                  </select>
+                </div>
+              </div>
+
+              {brand === 'business' && (
+                <AutocompleteField
+                  label="Company Name"
+                  value={clientCompany}
+                  onChange={setClientCompany}
+                  onSelect={handleCompanySelect}
+                  suggestions={companySuggestions}
+                  placeholder="e.g. Tremblay & Associés inc."
+                />
+              )}
+
+              <AutocompleteField
+                label={brand === 'business' ? 'Contact Name' : 'Client Name'}
+                required
+                inputRef={clientInputRef}
+                value={clientName}
+                onChange={handleClientSelect}
+                onSelect={handleClientSelect}
+                suggestions={nameSuggestions}
+                placeholder="e.g. Marie Tremblay"
+              />
 
               <AutocompleteField
                 label="Client Email"

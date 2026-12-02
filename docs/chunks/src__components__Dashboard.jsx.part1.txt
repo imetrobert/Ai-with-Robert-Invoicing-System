@@ -1,19 +1,21 @@
-[src/components/Dashboard.jsx lines 1-547; generated piece, edit src/components/Dashboard.jsx itself]
+[src/components/Dashboard.jsx lines 1-565; generated piece, edit src/components/Dashboard.jsx itself]
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import Navbar from './Navbar'
-import { formatCAD, formatDateShort, STATUS_COLORS, utcToETDateStr, daysOverdue } from '../lib/invoiceUtils'
+import { formatCAD, formatDateShort, STATUS_COLORS, utcToETDateStr, daysOverdue, todayET } from '../lib/invoiceUtils'
+import { amountPaid, balanceDue, isPartlyPaid } from '../lib/payments'
+import { dueForRepeat } from '../lib/recurring'
 import { BRANDS, BRAND_LIST, brandOf } from '../lib/brands'
 
 // Totals for a list of invoices (paid = collected, everything else = outstanding)
+// Collected counts partial payments too; outstanding is what is still owed (drafts included, as before).
 function summarize(list) {
-  const paid = list.filter(i => i.status === 'paid')
   const open = list.filter(i => i.status !== 'paid')
   return {
     count: list.length,
-    collected: paid.reduce((s, i) => s + (i.total || 0), 0),
-    outstanding: open.reduce((s, i) => s + (i.total || 0), 0),
+    collected: list.reduce((s, i) => s + amountPaid(i), 0),
+    outstanding: open.reduce((s, i) => s + balanceDue(i), 0),
     openCount: open.length,
   }
 }
@@ -184,7 +186,8 @@ export default function Dashboard() {
         total, subtotal, discount_type, discount_value, discount_amount,
         gst_enabled, gst_amount,
         province, address_line1, address_line2, address_city, address_postal,
-        status, emailed_at, email_log, view_count, notes
+        status, emailed_at, email_log, view_count, notes,
+        due_date, reminded_at, payments, repeat_monthly, repeat_next
       `)
       .order('created_at', { ascending: false })
     if (!error) setInvoices(data || [])
@@ -271,6 +274,7 @@ export default function Dashboard() {
   ].filter(Boolean).length
 
   const overdueList = brandInvoices.filter(i => daysOverdue(i) > 0)
+  const repeatList = brandInvoices.filter(i => dueForRepeat(i, todayET()))
   const viewStats = summarize(brandInvoices)
   const totalRevenue = viewStats.collected
   const outstanding  = viewStats.outstanding
@@ -359,9 +363,23 @@ export default function Dashboard() {
 
         {overdueList.length > 0 && statusFilter !== 'overdue' && (
           <button className="alert alert-error" style={{ width: '100%', textAlign: 'left', cursor: 'pointer', marginBottom: 12 }} onClick={() => { setStatusFilter('overdue'); setFiltersOpen(false) }}>
-            <strong>{overdueList.length} overdue invoice{overdueList.length !== 1 ? 's' : ''}</strong> · {formatCAD(overdueList.reduce((s, i) => s + (i.total || 0), 0))} · tap to review and send reminders
+            <strong>{overdueList.length} overdue invoice{overdueList.length !== 1 ? 's' : ''}</strong> · {formatCAD(overdueList.reduce((s, i) => s + balanceDue(i), 0))} · tap to review and send reminders
           </button>
         )}
+
+        {repeatList.length > 0 && (
+          <div className="card" style={{ padding: '10px 14px', marginBottom: 10 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 6 }}>Ready to repeat this month</div>
+            {repeatList.map(inv => (
+              <div key={inv.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: '1px solid var(--border)', fontSize: 13 }}>
+                <span>{inv.client_company || inv.client_name} · {formatCAD(inv.total || 0)}</span>
+                <Link className="btn btn-navy btn-sm" to={`/invoice/new?from=${inv.id}&repeat=1`}>Create draft</Link>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <ReminderSettings />
 
         <div className="stats-grid">
           <StatCard label={brandView === 'all' ? 'Invoices (both)' : `${BRANDS[brandView].label} invoices`} value={brandInvoices.length} />
