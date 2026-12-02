@@ -56,9 +56,11 @@ export default function InvoiceView() {
       // quota tracker on the dashboard can count actual sends per cycle,
       // not just distinct invoices.
       const emailLog = [...(invoice.email_log || []), now]
-      await supabase.from('invoices').update({ emailed_at: now, email_log: emailLog }).eq('id', id)
-      setInvoice(prev => ({ ...prev, emailed_at: now, email_log: emailLog }))
-      setEmailMsg({ type: 'success', text: `Emailed to ${invoice.client_email}!` })
+      // Emailing a draft sends it: mark it Sent, or overdue tracking and the reminder button never apply.
+      const sentNow = invoice.status === 'draft' ? { status: 'sent' } : {}
+      await supabase.from('invoices').update({ emailed_at: now, email_log: emailLog, ...sentNow }).eq('id', id)
+      setInvoice(prev => ({ ...prev, emailed_at: now, email_log: emailLog, ...sentNow }))
+      setEmailMsg({ type: 'success', text: `Emailed to ${invoice.client_email}!` + (sentNow.status ? ' Marked as Sent.' : '') })
     } catch (e) {
       const msg = e?.text || e?.message || (typeof e === 'string' ? e : JSON.stringify(e)) || 'Unknown error'
       setEmailMsg({ type: 'error', text: 'Email failed: ' + msg })
@@ -244,7 +246,7 @@ export default function InvoiceView() {
               {invoice.notes && (
                 <div style={{ padding: '10px 14px', background: 'var(--bg)', borderLeft: '3px solid var(--blue)', borderRadius: 4 }}>
                   <div style={{ fontSize: 10, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 4 }}>Notes</div>
-                  <p style={{ fontSize: 13, color: 'var(--muted)' }}>{invoice.notes}</p>
+                  <p style={{ fontSize: 13, color: 'var(--muted)', whiteSpace: 'pre-line' }}>{invoice.notes}</p>
                 </div>
               )}
               <div className="invoice-totals">

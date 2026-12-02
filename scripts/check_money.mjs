@@ -20,10 +20,16 @@ eq('QC $900 -10%', u.calculateTotals(one(900), 'percent', 10, true, 'QC'), { sub
 eq('no tax', u.calculateTotals(one(60, 2), 'none', 0, false, 'QC').total, 120)
 eq('fixed discount floor', u.calculateTotals(one(50), 'fixed', 80, false, 'QC').total, 0)
 // invoice numbers: separate sequences per brand
-const d = new Date(), ym = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`
+const ym = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }).slice(0, 7).replace('-', '')
 eq('seniors number', u.generateInvoiceNumber([], 'seniors'), `AWR-${ym}-001`)
 eq('business number', u.generateInvoiceNumber([`AWR-B-${ym}-001`], 'business'), `AWR-B-${ym}-002`)
 eq('brands do not mix', u.generateInvoiceNumber([`AWR-B-${ym}-005`], 'seniors'), `AWR-${ym}-001`)
+
+// text typed into the app is escaped in the HTML email, and line breaks are kept
+const { escapeHtml, textToHtml } = await import('../src/lib/html.js')
+eq('escape', escapeHtml('A & B <x>'), 'A &amp; B &lt;x&gt;')
+eq('line breaks kept', textToHtml('Interac to:\nbiz@aiwithrobert.com'), 'Interac to:<br>biz@aiwithrobert.com')
+eq('empty note', textToHtml(null), '')
 
 if (bad.length) { console.log('PROBLEMS:\n - ' + bad.join('\n - ')); process.exit(1) }
 console.log('OK: tax rates, discounts and invoice numbers behave as expected')

@@ -6,9 +6,8 @@ import { brandOf, DEFAULT_BRAND } from './brands'
 // The prefix always ends with "-YYYYMM-", so the seniors prefix can never match
 // a business number (the "B-" sits before the date) and vice versa.
 export function generateInvoiceNumber(existingNumbers = [], brand = DEFAULT_BRAND) {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
+  // The month in Montreal time, so a number made late on the last evening of a month is not dated next month.
+  const [year, month] = todayET().split('-')
   const prefix = `${brandOf(brand).numberPrefix}${year}${month}-`
   const existing = existingNumbers
     .filter(n => n && n.startsWith(prefix))

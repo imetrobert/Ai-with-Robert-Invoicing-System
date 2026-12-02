@@ -2,6 +2,7 @@ import emailjs from '@emailjs/browser'
 import { brandOf, CONTACT } from './brands'
 import { t, langOf, fmtPct } from './i18n'
 import { taxNumberText } from './taxNumbers'
+import { escapeHtml, textToHtml } from './html'
 import { formatCAD, formatDate, getProvinceTaxLabel, getProvinceTaxRate, utcToETDateStr } from './invoiceUtils'
 
 const SERVICE_ID  = import.meta.env.VITE_EMAILJS_SERVICE_ID
@@ -25,7 +26,7 @@ export async function sendInvoiceEmail(invoice, opts = {}) {
   const total          = invoice.total            ?? 0
 
   const brand = brandOf(invoice)
-  const attn = invoice.client_company ? `${invoice.client_name} (${invoice.client_company})` : invoice.client_name
+  const attn = escapeHtml(invoice.client_company ? `${invoice.client_name} (${invoice.client_company})` : invoice.client_name)
   const publicUrl = `https://invoices.aiwithrobert.com/#/invoice/public/${invoice.view_token}`
 
   const greeting = `${L('dear')} <strong>${attn}</strong>,<br><br>
@@ -52,8 +53,8 @@ ${reminder
       : (svc.quantity || 1) * (svc.rate || 0)
     return `
     <tr>
-      <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">${svc.service_name || ''}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#64748b;">${svc.description || ''}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">${escapeHtml(svc.service_name)}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#64748b;">${textToHtml(svc.description)}</td>
       <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:center;">${qty}</td>
       <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:right;">${money(svc.rate || 0)}</td>
       <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">${money(amount)}</td>
@@ -160,7 +161,7 @@ ${reminder
           <td style="padding:0 36px 24px;">
             <div style="background:#f8fafc;border-left:3px solid ${brand.accent};border-radius:4px;padding:12px 16px;">
               <div style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;margin-bottom:4px;">${L('notes')}</div>
-              <div style="font-size:13px;color:#1e293b;">${invoice.notes}</div>
+              <div style="font-size:13px;color:#1e293b;">${textToHtml(invoice.notes)}</div>
             </div>
           </td>
         </tr>` : ''}
