@@ -1,0 +1,538 @@
+[src/components/InvoiceForm.jsx lines 1-537; generated piece, edit src/components/InvoiceForm.jsx itself]
+import { useState, useEffect, useRef } from 'react'
+import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
+import Navbar from './Navbar'
+import { LANGS } from '../lib/i18n'
+import { getServices } from '../lib/services'
+import LeadImport, { suggestServiceIds } from './LeadImport'
+import { usualServiceLines } from '../lib/usualServices'
+import { BRAND_LIST, DEFAULT_BRAND, brandOf } from '../lib/brands'
+import { generateInvoiceNumber, calculateTotals, formatCAD, getProvinceTaxLabel, getProvinceTaxRate, CANADIAN_PROVINCES, PAYMENT_TERMS, DEFAULT_TERMS_DAYS, addDays, todayET } from '../lib/invoiceUtils'
+
+// Business lines are open-ended (service name + description + qty x rate), so they
+// are stored as 'custom' lines — the same shape Seniors already uses for its
+// "Custom Service" option, which every total/PDF/email path already handles.
+const EMPTY_LINE = (brand = DEFAULT_BRAND) => ({
+  _id: Math.random().toString(36).slice(2),
+  service_id: brand === 'business' ? 'custom' : '', service_name: '', description: '',
+  quantity: 1, people: 1, rate: 0,
+})
+
+const BRAND_KEY = 'invoiceBrand'
+function initialBrand(searchParams) {
+  const q = searchParams.get('brand')
+  if (q === 'seniors' || q === 'business') return q
+  try {
+    const saved = localStorage.getItem(BRAND_KEY)
+    if (saved === 'seniors' || saved === 'business') return saved
+  } catch (_) { /* storage unavailable */ }
+  return DEFAULT_BRAND
+}
+
+function NumInput({ value, onChange, min = '0', step = '1', style = {}, label }) {
+  return (
+    <div style={{ marginBottom: 0 }}>
+      {label && <label className="form-label" style={{ fontSize: '11px', marginBottom: '4px' }}>{label}</label>}
+      <input
+        type="number" inputMode="decimal" min={min} step={step}
+        className="form-control"
+        style={{ ...style, fontSize: 16 }}
+        value={value}
+        onChange={onChange}
+        onFocus={e => e.target.select()}
+      />
+    </div>
+  )
+}
+
+function AutocompleteField({
+  label, value, onChange, suggestions, onSelect,
+  placeholder, type = 'text', required = false, inputRef,
+}) {
+  const [show, setShow] = useState(false)
+  const [filtered, setFiltered] = useState([])
+
+  function handleChange(val) {
+    onChange(val)
+    if (val.length > 0) {
+      const matches = suggestions.filter(s =>
+        s.toLowerCase().includes(val.toLowerCase())
+      )
+      setFiltered(matches)
+      setShow(matches.length > 0)
+    } else {
+      setShow(false)
+    }
+  }
+
+  function handleSelect(val) {
+    onSelect ? onSelect(val) : onChange(val)
+    setShow(false)
+  }
+
+  return (
+    <div className="form-group">
+      {label && (
+        <label className="form-label">
+          {label}{required && <span className="required"> *</span>}
+        </label>
+      )}
+      <div className="autocomplete-wrapper">
+        <input
+          ref={inputRef}
+          type={type}
+          className="form-control"
+          value={value}
+          placeholder={placeholder}
+          required={required}
+          autoComplete="off"
+          onChange={e => handleChange(e.target.value)}
+          onFocus={() => {
+            if (value && suggestions.length) {
+              const matches = suggestions.filter(s =>
+                s.toLowerCase().includes(value.toLowerCase())
+              )
+              setFiltered(matches)
+              setShow(matches.length > 0)
+            }
+          }}
+          onBlur={() => setTimeout(() => setShow(false), 150)}
+        />
+        {show && (
+          <div className="autocomplete-list">
+            {filtered.map((item, i) => (
+              <div
+                key={i}
+                className="autocomplete-item"
+                onMouseDown={() => handleSelect(item)}
+              >
+                {item}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default function InvoiceForm() {
+  const navigate = useNavigate()
+  const { id } = useParams()
+  const isEditing = Boolean(id)
+  const [searchParams] = useSearchParams()
+
+  const [session, setSession] = useState(null)
+  const [loading, setLoading] = useState(isEditing)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  const [brand, setBrand] = useState(() => (id ? DEFAULT_BRAND : initialBrand(searchParams)))
+  const [invoiceNumber, setInvoiceNumber] = useState('')
+  const [language, setLanguage] = useState('en')
+  const [clientCompany, setClientCompany] = useState('')
+  const [clientName, setClientName] = useState('')
+  const [clientEmail, setClientEmail] = useState('')
+  const [province, setProvince] = useState('')
+  const [addressLine1, setAddressLine1] = useState('')
+  const [addressLine2, setAddressLine2] = useState('')
+  const [addressCity, setAddressCity] = useState('')
+  const [addressPostal, setAddressPostal] = useState('')
+  const [serviceDate, setServiceDate] = useState(new Date().toISOString().split('T')[0])
+  const [lineItems, setLineItems] = useState(() => [EMPTY_LINE(id ? DEFAULT_BRAND : initialBrand(searchParams))])
+  const [discountType, setDiscountType] = useState('none')
+  const [discountValue, setDiscountValue] = useState('')
+  const [gstEnabled, setGstEnabled] = useState(false)
+  const [notes, setNotes] = useState('')
+  const [dueDate, setDueDate] = useState(() => addDays(todayET(), DEFAULT_TERMS_DAYS))
+  const [status, setStatus] = useState('draft')
+
+  const [allClients, setAllClients] = useState([])
+  const [nameSuggestions, setNameSuggestions]     = useState([])
+  const [companySuggestions, setCompanySuggestions] = useState([])
+  const [emailSuggestions, setEmailSuggestions]   = useState([])
+  const [addr1Suggestions, setAddr1Suggestions]   = useState([])
+  const [addr2Suggestions, setAddr2Suggestions]   = useState([])
+  const [citySuggestions, setCitySuggestions]     = useState([])
+  const [postalSuggestions, setPostalSuggestions] = useState([])
+  const [notesSuggestions, setNotesSuggestions]   = useState([])
+
+  const clientInputRef = useRef(null)
+  const leadApplied = useRef(false)
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => setSession(session))
+    fetchClients()
+    if (isEditing) loadInvoice()
+  }, [id])
+
+  // New invoices: (re)generate the number whenever the brand changes, because each
+  // brand has its own sequence. Editing keeps the number it was created with.
+  useEffect(() => {
+    if (!isEditing) generateNumber(brand)
+  }, [id, brand])
+
+  async function fetchClients() {
+    const { data } = await supabase
+      .from('invoices')
+      .select('client_name, client_company, client_email, address_line1, address_line2, address_city, address_postal, province, notes, language, brand, services')
+      .order('created_at', { ascending: false })
+
+    if (!data) return
+    setAllClients(data)
+    applyLeadParams(data)
+
+    const unique = (arr) => [...new Set(arr.filter(Boolean))]
+    setNameSuggestions(unique(data.map(r => r.client_name)))
+    setCompanySuggestions(unique(data.map(r => r.client_company)))
+    setEmailSuggestions(unique(data.map(r => r.client_email)))
+    setAddr1Suggestions(unique(data.map(r => r.address_line1)))
+    setAddr2Suggestions(unique(data.map(r => r.address_line2)))
+    setCitySuggestions(unique(data.map(r => r.address_city)))
+    setPostalSuggestions(unique(data.map(r => r.address_postal)))
+    setNotesSuggestions(unique(data.map(r => r.notes)))
+  }
+
+  async function generateNumber(forBrand) {
+    const { data } = await supabase.from('invoices').select('invoice_number')
+    setInvoiceNumber(generateInvoiceNumber((data || []).map(r => r.invoice_number), forBrand))
+  }
+
+  function changeBrand(next) {
+    if (isEditing || next === brand) return
+    setBrand(next)
+    try { localStorage.setItem(BRAND_KEY, next) } catch (_) { /* storage unavailable */ }
+    // Nothing entered yet -> start the new brand with a clean first line.
+    if (lineItems.every(l => !l.service_name)) setLineItems([EMPTY_LINE(next)])
+    else if (next === 'business') {
+      setLineItems(prev => prev.map(l => (l.service_name || l.service_id ? l : { ...l, service_id: 'custom' })))
+    }
+  }
+
+  async function loadInvoice() {
+    const { data, error } = await supabase.from('invoices').select('*').eq('id', id).single()
+    if (error || !data) { navigate('/'); return }
+    setBrand(brandOf(data).id)
+    setInvoiceNumber(data.invoice_number)
+    setLanguage(data.language === 'fr' ? 'fr' : 'en')
+    setClientCompany(data.client_company || '')
+    setClientName(data.client_name)
+    setClientEmail(data.client_email || '')
+    setProvince(data.province || '')
+    setAddressLine1(data.address_line1 || '')
+    setAddressLine2(data.address_line2 || '')
+    setAddressCity(data.address_city || '')
+    setAddressPostal(data.address_postal || '')
+    setServiceDate(data.service_date)
+    setLineItems(data.services?.length
+      ? data.services.map(s => ({ ...s, _id: Math.random().toString(36).slice(2), people: s.people || 1 }))
+      : [EMPTY_LINE(brandOf(data).id)])
+    setDiscountType(data.discount_type || 'none')
+    setDiscountValue(data.discount_value || '')
+    setGstEnabled(data.gst_enabled || false)
+    setNotes(data.notes || '')
+    setDueDate(data.due_date || '')
+    setStatus(data.status || 'draft')
+    setLoading(false)
+  }
+
+  // Fill the client block (and a suggested service line) from a saved inquiry or waitlist sign-up.
+  // Opened from the toolkit's "Create invoice" button on a Won lead: the address carries the client's details
+  // (#/invoice/new?brand=..&lead_name=..&lead_email=..&lead_org=..&lead_lang=..; the part after # never leaves the browser).
+  // A returning client also gets their saved address and usual services; a new one gets a suggestion from their website request.
+  async function applyLeadParams(rows) {
+    const name = (searchParams.get('lead_name') || '').trim(), email = (searchParams.get('lead_email') || '').trim()
+    if (isEditing || leadApplied.current || (!name && !email)) return
+    leadApplied.current = true
+    const lead = { site: brand, name, email, organization: (searchParams.get('lead_org') || '').trim(), language: searchParams.get('lead_lang') === 'fr' ? 'fr' : 'en', extra: {} }
+    const em = email.toLowerCase()
+    const matches = rows.filter(r => (em && String(r.client_email || '').toLowerCase() === em) || (!em && r.client_name === name))
+    if (matches.length) {
+      importLead(lead, true)
+      prefillUsualServices(matches)
+      const c = matches[0]
+      if (c.address_line1) setAddressLine1(c.address_line1)
+      setAddressLine2(c.address_line2 || '')
+      if (c.address_city) setAddressCity(c.address_city)
+      if (c.address_postal) setAddressPostal(c.address_postal)
+      if (c.province) setProvince(c.province)
+      return
+    }
+    if (email) {
+      const { data } = await supabase.from('site_inquiries').select('*').ilike('email', email).order('created_at', { ascending: false }).limit(1)
+      if (data && data[0]) { lead.extra = data[0].extra || {}; lead.services = data[0].services || [] }
+    }
+    importLead(lead)
+  }
+
+  function importLead(l, skipLines) {
+    const target = l.site === 'seniors' ? 'seniors' : 'business'
+    if (target !== brand) changeBrand(target)
+    setClientName(l.name || '')
+    setClientCompany(target === 'business' ? (l.organization || '') : '')
+    setClientEmail(l.email || '')
+    setLanguage(l.language === 'fr' ? 'fr' : 'en')
+    const ids = suggestServiceIds(l, target)
+    const catalog = getServices(target)
+    if (!skipLines && ids.length && lineItems.every(x => !x.service_name)) {
+      setLineItems(ids.map(sid => {
+        const svc = catalog.find(c => c.id === sid)
+        return { ...EMPTY_LINE(target), service_id: sid, service_name: svc?.name || '', description: svc?.description || '', rate: svc?.rate || 0 }
+      }))
+    }
+    setError('')
+  }
+
+  // New invoice, nothing chosen yet: start the service lines from what this client usually gets
+  // (services on every one of their recent invoices, with their usual quantity, people and rate).
+  function prefillUsualServices(clientRows) {
+    if (isEditing || lineItems.some(l => l.service_name)) return
+    const usual = usualServiceLines(clientRows, brand)
+    if (!usual.length) return
+    setLineItems(usual.map(u => ({ ...EMPTY_LINE(brand), ...u })))
+  }
+
+  function handleClientSelect(name) {
+    setClientName(name)
+    const matches = allClients.filter(r => r.client_name === name)
+    if (!matches.length) return
+    prefillUsualServices(matches)
+
+    // allClients is fetched ordered by created_at descending, so matches[0]
+    // is this client's most recent invoice — use it as the source of truth
+    // for auto-fill instead of requiring every past invoice to match exactly.
+    const c = matches[0]
+    if (!isEditing && c.language) setLanguage(c.language === 'fr' ? 'fr' : 'en')
+    if (brand === 'business' && c.client_company) setClientCompany(c.client_company)
+    if (c.client_email)   setClientEmail(c.client_email)
+    if (c.address_line1)  setAddressLine1(c.address_line1)
+    setAddressLine2(c.address_line2 || '')
+    if (c.address_city)   setAddressCity(c.address_city)
+    if (c.address_postal) setAddressPostal(c.address_postal)
+    if (c.province)       setProvince(c.province)
+  }
+
+  // Business: picking a company fills the contact from that company's latest invoice.
+  function handleCompanySelect(company) {
+    setClientCompany(company)
+    const c = allClients.find(r => r.client_company === company)
+    if (!c) return
+    prefillUsualServices(allClients.filter(r => r.client_company === company))
+    if (!isEditing && c.language) setLanguage(c.language === 'fr' ? 'fr' : 'en')
+    if (c.client_name)    setClientName(c.client_name)
+    if (c.client_email)   setClientEmail(c.client_email)
+    if (c.address_line1)  setAddressLine1(c.address_line1)
+    setAddressLine2(c.address_line2 || '')
+    if (c.address_city)   setAddressCity(c.address_city)
+    if (c.address_postal) setAddressPostal(c.address_postal)
+    if (c.province)       setProvince(c.province)
+  }
+
+  function handleServiceSelect(idx, serviceId) {
+    // Business "Custom" (empty id or 'custom') keeps the open-ended fields blank.
+    const svc = getServices(brand).find(s => s.id === serviceId)
+    setLineItems(prev => prev.map((item, i) => {
+      if (i !== idx) return item
+      // Business "Custom": keep whatever has been typed, just mark it open-ended.
+      if (!svc && brand === 'business') return { ...item, service_id: 'custom' }
+      return {
+        ...item, service_id: serviceId,
+        service_name: svc?.name || '', description: svc?.description || '',
+        rate: svc?.rate || 0, quantity: 1, people: 1,
+      }
+    }))
+  }
+
+  function updateLine(idx, field, value) {
+    const v = (field === 'quantity' || field === 'people' || field === 'rate') && value === '' ? 0 : value
+    setLineItems(prev => prev.map((item, i) => i !== idx ? item : { ...item, [field]: v }))
+  }
+
+  function addLine() { setLineItems(prev => [...prev, EMPTY_LINE(brand)]) }
+  function removeLine(idx) {
+    if (lineItems.length === 1) return
+    setLineItems(prev => prev.filter((_, i) => i !== idx))
+  }
+
+  const totals = calculateTotals(lineItems, discountType, parseFloat(discountValue) || 0, gstEnabled, province)
+  const taxLabel = getProvinceTaxLabel(province)
+  const taxRate = getProvinceTaxRate(province)
+
+  function lineTotal(item) {
+    const people = item.service_id === 'group-workshop' ? (parseFloat(item.people) || 1) : 1
+    return people * (parseFloat(item.quantity) || 1) * (parseFloat(item.rate) || 0)
+  }
+
+  async function handleSave(e) {
+    e.preventDefault()
+    if (!clientName.trim()) { setError('Client name is required.'); return }
+    if (lineItems.every(l => !l.service_name)) { setError('Add at least one service.'); return }
+    setSaving(true); setError('')
+
+    const payload = {
+      invoice_number: invoiceNumber, brand, language, client_name: clientName.trim(),
+      client_company: brand === 'business' ? (clientCompany.trim() || null) : null,
+      client_email: clientEmail.trim() || null, province: province || null,
+      address_line1: addressLine1.trim() || null,
+      address_line2: addressLine2.trim() || null,
+      address_city: addressCity.trim() || null,
+      address_postal: addressPostal.trim() || null,
+      service_date: serviceDate, services: lineItems.filter(l => l.service_name),
+      discount_type: discountType,
+      discount_value: discountType !== 'none' ? parseFloat(discountValue) || 0 : 0,
+      discount_amount: totals.discountAmount, gst_enabled: gstEnabled,
+      gst_amount: totals.gstAmount, subtotal: totals.subtotal,
+      total: totals.total, notes: notes.trim() || null, status,
+      due_date: dueDate || null,
+    }
+
+    let result
+    if (isEditing) result = await supabase.from('invoices').update(payload).eq('id', id)
+    else result = await supabase.from('invoices').insert([payload]).select().single()
+
+    if (result.error) { setError(result.error.message); setSaving(false); return }
+    navigate(isEditing ? `/invoice/${id}` : result.data?.id ? `/invoice/${result.data.id}` : '/')
+  }
+
+  if (loading) return (
+    <div className="app-layout"><Navbar session={session} />
+      <div className="main-content" style={{ textAlign: 'center', paddingTop: 60, color: 'var(--muted)' }}>Loading…</div>
+    </div>
+  )
+
+  return (
+    <div className="app-layout">
+      <Navbar session={session} />
+      <div className="main-content">
+        <div className="page-header">
+          <h1>{isEditing ? 'Edit Invoice' : 'New Invoice'} <span style={{ fontSize: 13, fontWeight: 700, color: brandOf(brand).accentText, marginLeft: 6 }}>· {brandOf(brand).label}</span></h1>
+          <Link to={isEditing ? `/invoice/${id}` : '/'} className="btn btn-ghost btn-sm">Cancel</Link>
+        </div>
+
+        {error && <div className="alert alert-error">{error}</div>}
+
+        <form onSubmit={handleSave}>
+          {/* Invoice Details */}
+          <div className="card" style={{ marginBottom: 12 }}>
+            <div className="card-header"><h2>Invoice Details</h2></div>
+            <div className="card-body">
+              {!isEditing && <LeadImport onPick={importLead} />}
+              <div className="form-group">
+                <label className="form-label">Brand</label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {BRAND_LIST.map(b => {
+                    const active = b.id === brand
+                    return (
+                      <button
+                        key={b.id} type="button"
+                        onClick={() => changeBrand(b.id)}
+                        disabled={isEditing && !active}
+                        aria-pressed={active}
+                        style={{
+                          flex: 1, padding: '10px 8px', borderRadius: 8, fontSize: 14, fontWeight: 700,
+                          cursor: isEditing ? 'default' : 'pointer',
+                          border: `2px solid ${active ? b.accent : 'var(--border)'}`,
+                          background: active ? b.tint : 'white',
+                          color: active ? b.accentText : 'var(--muted)',
+                          opacity: isEditing && !active ? 0.45 : 1,
+                        }}
+                      >
+                        {b.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                {isEditing && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>The brand can't change on a saved invoice (it sets the invoice number).</div>}
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Invoice language</label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {LANGS.map(l => {
+                    const active = l.id === language
+                    return (
+                      <button
+                        key={l.id} type="button"
+                        onClick={() => setLanguage(l.id)}
+                        aria-pressed={active}
+                        style={{
+                          flex: 1, padding: '10px 8px', borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: 'pointer',
+                          border: `2px solid ${active ? 'var(--navy)' : 'var(--border)'}`,
+                          background: active ? 'var(--navy)' : 'white',
+                          color: active ? 'white' : 'var(--muted)',
+                        }}
+                      >
+                        {l.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Sets the language of the PDF, email and client link. Your own service names, descriptions and notes stay as you type them.</div>
+              </div>
+
+              <div className="form-row">
+                <div className="form-group">
+                  <label className="form-label">Invoice #</label>
+                  <input className="form-control" value={invoiceNumber} readOnly style={{ background: '#f8fafc', color: 'var(--muted)', fontSize: 14 }} />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Status</label>
+                  <select className="form-control" value={status} onChange={e => setStatus(e.target.value)}>
+                    <option value="draft">Draft</option>
+                    <option value="sent">Sent</option>
+                    <option value="paid">Paid</option>
+                  </select>
+                </div>
+              </div>
+
+              {brand === 'business' && (
+                <AutocompleteField
+                  label="Company Name"
+                  value={clientCompany}
+                  onChange={setClientCompany}
+                  onSelect={handleCompanySelect}
+                  suggestions={companySuggestions}
+                  placeholder="e.g. Tremblay & Associés inc."
+                />
+              )}
+
+              <AutocompleteField
+                label={brand === 'business' ? 'Contact Name' : 'Client Name'}
+                required
+                inputRef={clientInputRef}
+                value={clientName}
+                onChange={handleClientSelect}
+                onSelect={handleClientSelect}
+                suggestions={nameSuggestions}
+                placeholder="e.g. Marie Tremblay"
+              />
+
+              <AutocompleteField
+                label="Client Email"
+                type="email"
+                value={clientEmail}
+                onChange={setClientEmail}
+                suggestions={emailSuggestions}
+                placeholder="client@email.com"
+              />
+
+              <div className="form-group" style={{ maxWidth: 240 }}>
+                <label className="form-label">Date of Service <span className="required">*</span></label>
+                <input type="date" className="form-control" value={serviceDate} onChange={e => setServiceDate(e.target.value)} required />
+              </div>
+
+              <div className="form-group" style={{ maxWidth: 240 }}>
+                <label className="form-label">Payment due</label>
+                <select
+                  className="form-control"
+                  value=""
+                  onChange={e => { const term = PAYMENT_TERMS.find(x => x.id === e.target.value); if (term) setDueDate(addDays(todayET(), term.days)) }}
+                  aria-label="Payment terms"
+                >
+                  <option value="">Choose terms…</option>
+                  {PAYMENT_TERMS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
+                </select>
+                <input type="date" className="form-control" style={{ marginTop: 6 }} value={dueDate} onChange={e => setDueDate(e.target.value)} />
+                <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Terms count from today. Clear the date for no due date. A sent invoice shows as overdue the day after.</div>
+              </div>

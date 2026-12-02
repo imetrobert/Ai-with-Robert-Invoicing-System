@@ -1,0 +1,238 @@
+[src/components/InvoiceForm.jsx lines 538-774; generated piece, edit src/components/InvoiceForm.jsx itself]
+
+              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14, marginTop: 4 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 12 }}>
+                  Client Address <span style={{ color: 'var(--muted)', fontWeight: 400, textTransform: 'none', fontSize: 12 }}>(optional — selecting a client name above auto-fills these)</span>
+                </div>
+
+                <AutocompleteField
+                  label="Street Address"
+                  value={addressLine1}
+                  onChange={setAddressLine1}
+                  suggestions={addr1Suggestions}
+                  placeholder="123 Main Street"
+                />
+
+                <AutocompleteField
+                  label="Apt / Suite / Unit"
+                  value={addressLine2}
+                  onChange={setAddressLine2}
+                  suggestions={addr2Suggestions}
+                  placeholder="Apt 4B"
+                />
+
+                <div className="form-row">
+                  <AutocompleteField
+                    label="City"
+                    value={addressCity}
+                    onChange={setAddressCity}
+                    suggestions={citySuggestions}
+                    placeholder="Montreal"
+                  />
+                  <AutocompleteField
+                    label="Postal Code"
+                    value={addressPostal}
+                    onChange={v => setAddressPostal(v.toUpperCase())}
+                    suggestions={postalSuggestions}
+                    placeholder="H3Z 2Y7"
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Province</label>
+                  <select className="form-control" value={province} onChange={e => setProvince(e.target.value)}>
+                    {CANADIAN_PROVINCES.map(p => <option key={p.code} value={p.code}>{p.label}</option>)}
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Services */}
+          <div className="card" style={{ marginBottom: 12 }}>
+            <div className="card-header"><h2>Services</h2></div>
+            <div className="card-body">
+              <div className="line-items">
+                {lineItems.map((item, idx) => (
+                  <div key={item._id} className="line-item">
+                    {/* Seniors always shows the price-list picker. Business shows it only once a catalog exists. */}
+                    {(brand !== 'business' || getServices(brand).length > 0) && (
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label">{brand === 'business' ? 'Quick add' : 'Service'}</label>
+                        <select className="form-control" value={item.service_id} onChange={e => handleServiceSelect(idx, e.target.value)}>
+                          <option value="">{brand === 'business' ? '— Custom (type below) —' : '— Select a service —'}</option>
+                          {getServices(brand).map(s => (
+                            <option key={s.id} value={s.id}>{s.name} ({s.rate > 0 ? formatCAD(s.rate) + s.unitLabel : 'Free'})</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {(item.service_id === 'custom' || brand === 'business') && (
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label">{brand === 'business' ? 'Service' : 'Custom Name'}</label>
+                        <input className="form-control" value={item.service_name} onChange={e => updateLine(idx, 'service_name', e.target.value)} placeholder={brand === 'business' ? 'e.g. AI Opportunity Assessment' : 'e.g. ChatGPT Setup'} />
+                      </div>
+                    )}
+
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label className="form-label">Description (optional)</label>
+                      <input className="form-control" value={item.description} onChange={e => updateLine(idx, 'description', e.target.value)} placeholder="Add detail…" />
+                    </div>
+
+                    {/* Fix: was className="line-item-fields" which doesn't exist in CSS — correct class is line-item-inputs */}
+                    <div className="line-item-inputs">
+                      {item.service_id === 'group-workshop' ? (
+                        <>
+                          <NumInput label="People" value={item.people} min="1" step="1" style={{ width: 80 }}
+                            onChange={e => updateLine(idx, 'people', e.target.value === '' ? '' : parseInt(e.target.value))} />
+                          <NumInput label="Sessions" value={item.quantity} min="1" step="1" style={{ width: 80 }}
+                            onChange={e => updateLine(idx, 'quantity', e.target.value === '' ? '' : parseInt(e.target.value))} />
+                          <NumInput label="Rate/Person" value={item.rate} min="0" step="0.01" style={{ width: 100 }}
+                            onChange={e => updateLine(idx, 'rate', e.target.value === '' ? '' : parseFloat(e.target.value))} />
+                        </>
+                      ) : (
+                        <>
+                          <NumInput label="Qty / Hrs" value={item.quantity} min={brand === 'business' ? '0.25' : '0.5'} step={brand === 'business' ? '0.25' : '0.5'} style={{ width: 80 }}
+                            onChange={e => updateLine(idx, 'quantity', e.target.value === '' ? '' : parseFloat(e.target.value))} />
+                          <NumInput label="Rate (CAD)" value={item.rate} min="0" step="0.01" style={{ width: 100 }}
+                            onChange={e => updateLine(idx, 'rate', e.target.value === '' ? '' : parseFloat(e.target.value))} />
+                        </>
+                      )}
+                      <button type="button" className="btn btn-danger btn-icon btn-sm" style={{ alignSelf: 'flex-end' }}
+                        onClick={() => removeLine(idx)} disabled={lineItems.length === 1}>
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                      </button>
+                    </div>
+
+                    {/* Fix: was className="line-item-amount" which has no CSS rule — use inline style */}
+                    {lineTotal(item) > 0 && (
+                      <div style={{ fontSize: 13, color: 'var(--muted)', textAlign: 'right', marginTop: 4 }}>
+                        {item.service_id === 'group-workshop'
+                          ? `${item.people || 1} × ${item.quantity || 1} × ${formatCAD(item.rate || 0)} = `
+                          : `${item.quantity || 1} × ${formatCAD(item.rate || 0)} = `}
+                        <strong style={{ color: 'var(--navy)' }}>{formatCAD(lineTotal(item))}</strong>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10, width: '100%' }} onClick={addLine}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Add Service Line
+              </button>
+            </div>
+          </div>
+
+          {/* Discount & Totals */}
+          <div className="card" style={{ marginBottom: 12 }}>
+            <div className="card-header"><h2>Discount & Totals</h2></div>
+            <div className="card-body">
+              <div className="form-group">
+                <label className="form-label">Discount</label>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                  <select className="form-control" style={{ flex: 1 }} value={discountType} onChange={e => setDiscountType(e.target.value)}>
+                    <option value="none">No Discount</option>
+                    <option value="amount">$ Fixed Amount</option>
+                    <option value="percent">% Percentage</option>
+                  </select>
+                  {discountType !== 'none' && (
+                    <NumInput value={discountValue} step="0.01" style={{ width: 100 }}
+                      onChange={e => setDiscountValue(e.target.value)} />
+                  )}
+                </div>
+              </div>
+
+              <div className="toggle-row" style={{ marginBottom: 0 }}>
+                <label className="toggle">
+                  <input type="checkbox" checked={gstEnabled} onChange={e => setGstEnabled(e.target.checked)} />
+                  <span className="toggle-slider" />
+                </label>
+                <span><strong>Include {taxLabel}{province ? ` (${taxRate}%)` : ''}</strong>{!province && ' — Select province first'}</span>
+              </div>
+
+              <div className="form-totals">
+                <div className="form-totals-row"><span>Subtotal</span><span>{formatCAD(totals.subtotal)}</span></div>
+                {totals.discountAmount > 0 && (
+                  <div className="form-totals-row discount"><span>Discount</span><span>-{formatCAD(totals.discountAmount)}</span></div>
+                )}
+                {gstEnabled && (
+                  <div className="form-totals-row"><span>{taxLabel} ({taxRate}%)</span><span>{formatCAD(totals.gstAmount)}</span></div>
+                )}
+                <div className="form-totals-row total"><span>Total Due</span><span>{formatCAD(totals.total)}</span></div>
+              </div>
+            </div>
+          </div>
+
+          {/* Notes */}
+          <div className="card" style={{ marginBottom: 16 }}>
+            <div className="card-header"><h2>Notes</h2></div>
+            <div className="card-body">
+              <div className="autocomplete-wrapper">
+                <textarea
+                  className="form-control"
+                  value={notes}
+                  onChange={e => setNotes(e.target.value)}
+                  placeholder="e.g. Referral discount applied. Thanks for your business!"
+                />
+                <NotesSuggest
+                  value={notes}
+                  suggestions={notesSuggestions}
+                  onSelect={setNotes}
+                />
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" className="btn btn-primary" style={{ width: '100%', fontSize: 16, padding: '14px' }} disabled={saving}>
+            {saving ? 'Saving…' : isEditing ? 'Update Invoice' : 'Create Invoice'}
+          </button>
+        </form>
+      </div>
+
+      <div className="sticky-totals">
+        <div>
+          <div className="sticky-totals-label">Total Due (CAD)</div>
+          {totals.discountAmount > 0 && (
+            <div className="sticky-totals-breakdown">Subtotal {formatCAD(totals.subtotal)} · Discount -{formatCAD(totals.discountAmount)}</div>
+          )}
+        </div>
+        <div className="sticky-totals-amount">{formatCAD(totals.total)}</div>
+      </div>
+    </div>
+  )
+}
+
+function NotesSuggest({ value, suggestions, onSelect }) {
+  const [show, setShow] = useState(false)
+  const [filtered, setFiltered] = useState([])
+
+  useEffect(() => {
+    if (value && value.length > 2) {
+      const matches = suggestions.filter(s =>
+        s && s.toLowerCase().includes(value.toLowerCase()) && s !== value
+      )
+      setFiltered(matches.slice(0, 5))
+      setShow(matches.length > 0)
+    } else {
+      setShow(false)
+    }
+  }, [value, suggestions])
+
+  if (!show) return null
+
+  return (
+    <div className="autocomplete-list" style={{ top: '100%' }}>
+      {filtered.map((item, i) => (
+        <div
+          key={i}
+          className="autocomplete-item"
+          onMouseDown={() => { onSelect(item); setShow(false) }}
+          style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+        >
+          {item}
+        </div>
+      ))}
+    </div>
+  )
+}
