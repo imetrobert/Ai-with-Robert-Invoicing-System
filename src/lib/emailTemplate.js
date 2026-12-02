@@ -6,8 +6,7 @@ import { amountPaid, balanceDue, isPartlyPaid } from './payments'
 import { formatCAD, formatDate, getProvinceTaxLabel, getProvinceTaxRate, utcToETDateStr } from './invoiceUtils'
 
 // Builds the invoice / reminder / paid email (subject + HTML) as EmailJS template parameters.
-// Used by the app (emailService.js) and by the daily reminder job (scripts/send-reminders.mjs),
-// so both send exactly the same email.
+// Used by the app (emailService.js).
 export function buildInvoiceEmail(invoice, opts = {}) {
   const reminder = !!opts.reminder && invoice.status !== 'paid'
   const isPaid   = invoice.status === 'paid'

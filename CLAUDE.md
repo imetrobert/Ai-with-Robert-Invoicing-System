@@ -40,7 +40,6 @@ re-explore the repo. For any change, open only the file(s) named below.
 | Supabase client | `src/lib/supabase.js` |
 | Partial payments (`invoices.payments`), balance due on PDF / client page / email | `src/lib/payments.js`; payments panel in `InvoiceView.jsx` |
 | Monthly repeat ("Repeat monthly", dashboard "Ready to repeat") and Duplicate (`#/invoice/new?from=<id>`) | `src/lib/recurring.js`, `copyFrom()` in `InvoiceForm.jsx` |
-| Automatic payment reminders (switch on the dashboard, table `invoice_settings`; daily workflow "Payment reminders") | `scripts/send-reminders.mjs`, `src/lib/reminderRule.js`; email layout shared with the app in `src/lib/emailTemplate.js` |
 | Import a lead into a new invoice (reads the websites' `site_inquiries` and `waitlist_requests` tables from the toolkit repo's migrations; fills client, brand, language and a suggested service line) | `src/components/LeadImport.jsx` + `importLead()` in `InvoiceForm.jsx` |
 
 ## Components (line counts are large; grep the function, do not read whole files)
@@ -68,7 +67,7 @@ RLS: authenticated users only; anon reaches data only through the RPC/view.
 ## Cheap-edit habits
 
 Recipes for the likely edits are in `docs/common-edits.md`. Safety checks: `node scripts/check_money.mjs` (tax, discounts, invoice numbers) and
-`python3 scripts/check_prices.py` (Business rates equal biz.aiwithrobert.com), `node scripts/check_due_and_export.mjs` (due dates, accountant CSV, tax number format), `node scripts/check_payments.mjs` (partial payments, monthly repeat, reminder rule); the weekly "Checks" workflow runs both.
+`python3 scripts/check_prices.py` (Business rates equal biz.aiwithrobert.com), `node scripts/check_due_and_export.mjs` (due dates, accountant CSV, tax number format), `node scripts/check_payments.mjs` (partial payments, monthly repeat); the weekly "Checks" workflow runs both.
 
 
 - Wording change on a client document: `src/lib/i18n.js` only (EN + FR together).

@@ -93,7 +93,7 @@ Why: a sole proprietor who trades under a name that is not their own first and l
 ## Accountant export
 Tax Summary screen: choose year, period (full year or a quarter, by service date) and what to include, then "Accountant CSV". Logic: `src/lib/accountantExport.js` (summary per brand + both brands, then one row per invoice with GST, HST and QST split; opens in Excel with accents). Tax split per invoice: `getTaxBreakdown()` in `invoiceUtils.js` (shared with the on-screen Tax Summary). Tested by `scripts/check_due_and_export.mjs`.
 
-## Partial payments, monthly repeat, automatic reminders, duplicate (added 2026-12-02)
+## Partial payments, monthly repeat, duplicate (added 2026-12-02)
 - **Partial payments:** recorded on the invoice page ("Payments received"), stored in `invoices.payments`.
   Rules in `src/lib/payments.js` (an invoice marked Paid by hand always counts as fully paid). When some
   money came in, the PDF, client page and email show "Invoice total / Amount paid / Balance due"
@@ -103,11 +103,5 @@ Tax Summary screen: choose year, period (full year or a quarter, by service date
   and, once saved, moves the original's `repeat_next` a month on (`src/lib/recurring.js`).
 - **Duplicate:** the Duplicate button opens `#/invoice/new?from=<id>` (`copyFrom()` in `InvoiceForm.jsx`):
   same client, services, discount, tax and notes; new number, today's date, Draft; payments never copied.
-- **Automatic reminders:** switch and delay on the dashboard (table `invoice_settings`). The workflow
-  "Payment reminders" runs on weekday mornings (`scripts/send-reminders.mjs`, rule in
-  `src/lib/reminderRule.js`): one reminder per sent, unpaid invoice with an email, N days past due, not
-  already reminded by hand since it fell due; at most 10 a run. Needs repository secrets
-  `SUPABASE_SERVICE_ROLE_KEY` and `EMAILJS_PRIVATE_KEY` (in EmailJS, Account, Security: copy the Private
-  Key and turn on "Allow EmailJS API for non-browser applications"). Run it by hand with "dry run" ticked
-  to see what it would send.
+- **Reminders** stay manual (the "Send reminder" button). Automatic reminders were built and removed on 2026-12-02 at Robert's request; the unused `invoice_settings` table and `auto_reminded_at` column were left in the database (harmless).
 - Checks: `node scripts/check_payments.mjs`.

@@ -1,7 +1,6 @@
-// Checks partial payments, the monthly repeat date and the reminder rule. Run: node scripts/check_payments.mjs
+// Checks partial payments and the monthly repeat date. Run: node scripts/check_payments.mjs
 import { amountPaid, balanceDue, isPartlyPaid, withPayment, withoutPayment } from '../src/lib/payments.js'
 import { nextMonthly, dueForRepeat } from '../src/lib/recurring.js'
-import { needsAutoReminder } from '../src/lib/reminderRule.js'
 const bad = []
 const eq = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
 
@@ -27,14 +26,6 @@ eq('due for repeat', dueForRepeat({ repeat_monthly: true, repeat_next: '2026-12-
 eq('not yet', dueForRepeat({ repeat_monthly: true, repeat_next: '2026-12-10' }, '2026-12-02'), false)
 eq('repeat off', dueForRepeat({ repeat_monthly: false, repeat_next: '2026-12-01' }, '2026-12-02'), false)
 
-const due = { status: 'sent', client_email: 'a@b.c', due_date: '2026-11-25', total: 100, payments: [] }
-eq('reminder due', needsAutoReminder(due, '2026-11-28', 3), true)
-eq('not yet overdue enough', needsAutoReminder(due, '2026-11-27', 3), false)
-eq('only once', needsAutoReminder({ ...due, auto_reminded_at: '2026-11-28T15:00:00Z' }, '2026-12-05', 3), false)
-eq('paid gets none', needsAutoReminder({ ...due, status: 'paid' }, '2026-12-05', 3), false)
-eq('no email gets none', needsAutoReminder({ ...due, client_email: null }, '2026-12-05', 3), false)
-eq('manual reminder after due counts', needsAutoReminder({ ...due, reminded_at: '2026-11-27T15:00:00Z' }, '2026-11-28', 3), false)
-eq('balance paid gets none', needsAutoReminder({ ...due, payments: [{ amount: 100 }] }, '2026-12-05', 3), false)
 
 if (bad.length) { console.log('PROBLEMS:\n - ' + bad.join('\n - ')); process.exit(1) }
-console.log('OK: partial payments, monthly repeat and reminder rule behave as expected')
+console.log('OK: partial payments and monthly repeat behave as expected')
