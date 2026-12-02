@@ -12,10 +12,10 @@ Rebuilt automatically on every push (workflow "Chunks for free Claude").
 - part 2: lines 548-707 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__Dashboard.jsx.part2.txt
   StatCard
 
-## src/components/InvoiceForm.jsx (35 KB, 774 lines)
+## src/components/InvoiceForm.jsx (36 KB, 799 lines)
 
-- part 1: lines 1-537 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__InvoiceForm.jsx.part1.txt
-  EMPTY_LINE, initialBrand, NumInput, AutocompleteField, handleChange, handleSelect, fetchClients, unique, generateNumber, changeBrand, loadInvoice, applyLeadParams, name, importLead, prefillUsualServices, handleClientSelect, handleCompanySelect, handleServiceSelect, updateLine, addLine, removeLine, lineTotal, handleSave
-- part 2: lines 538-774 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__InvoiceForm.jsx.part2.txt
+- part 1: lines 1-542 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__InvoiceForm.jsx.part1.txt
+  EMPTY_LINE, initialBrand, NumInput, AutocompleteField, handleChange, handleSelect, fetchClients, unique, generateNumber, changeBrand, loadInvoice, applyLeadParams, name, quoteLines, applyQuoteDiscount, importLead, prefillUsualServices, handleClientSelect, handleCompanySelect, handleServiceSelect, updateLine, addLine, removeLine, lineTotal, handleSave
+- part 2: lines 543-799 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__InvoiceForm.jsx.part2.txt
   NotesSuggest
 

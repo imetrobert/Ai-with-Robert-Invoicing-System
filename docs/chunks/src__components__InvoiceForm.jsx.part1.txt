@@ -1,4 +1,4 @@
-[src/components/InvoiceForm.jsx lines 1-537; generated piece, edit src/components/InvoiceForm.jsx itself]
+[src/components/InvoiceForm.jsx lines 1-542; generated piece, edit src/components/InvoiceForm.jsx itself]
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -247,10 +247,13 @@ export default function InvoiceForm() {
     leadApplied.current = true
     const lead = { site: brand, name, email, organization: (searchParams.get('lead_org') || '').trim(), language: searchParams.get('lead_lang') === 'fr' ? 'fr' : 'en', extra: {} }
     const em = email.toLowerCase()
+    const quoted = quoteLines()
+    if (quoted) applyQuoteDiscount()
     const matches = rows.filter(r => (em && String(r.client_email || '').toLowerCase() === em) || (!em && r.client_name === name))
     if (matches.length) {
       importLead(lead, true)
-      prefillUsualServices(matches)
+      if (quoted) setLineItems(quoted)
+      else prefillUsualServices(matches)
       const c = matches[0]
       if (c.address_line1) setAddressLine1(c.address_line1)
       setAddressLine2(c.address_line2 || '')
@@ -264,6 +267,28 @@ export default function InvoiceForm() {
       if (data && data[0]) { lead.extra = data[0].extra || {}; lead.services = data[0].services || [] }
     }
     importLead(lead)
+    if (quoted) setLineItems(quoted)
+  }
+
+  // The toolkit's "Create invoice (quoted ... filled in)" button passes the proposal's lines as
+  // quote=service-id*quantity,... and the bundle saving as discount=<dollars> (fxQuoteParams() in the toolkit).
+  // Unknown ids are skipped; rates always come from this app's own catalog.
+  function quoteLines() {
+    const q = (searchParams.get('quote') || '').trim()
+    if (!q) return null
+    const catalog = getServices('business')
+    const lines = q.split(',').map(part => {
+      const [sid, n] = part.split('*')
+      const svc = catalog.find(c => c.id === (sid || '').trim())
+      if (!svc) return null
+      return { ...EMPTY_LINE('business'), service_id: svc.id, service_name: svc.name, description: svc.description || '', rate: svc.rate, quantity: Math.max(1, parseInt(n, 10) || 1) }
+    }).filter(Boolean)
+    return lines.length ? lines : null
+  }
+
+  function applyQuoteDiscount() {
+    const d = parseFloat(searchParams.get('discount') || '')
+    if (d > 0) { setDiscountType('amount'); setDiscountValue(String(d)) }
   }
 
   function importLead(l, skipLines) {
@@ -516,23 +541,3 @@ export default function InvoiceForm() {
                 suggestions={emailSuggestions}
                 placeholder="client@email.com"
               />
-
-              <div className="form-group" style={{ maxWidth: 240 }}>
-                <label className="form-label">Date of Service <span className="required">*</span></label>
-                <input type="date" className="form-control" value={serviceDate} onChange={e => setServiceDate(e.target.value)} required />
-              </div>
-
-              <div className="form-group" style={{ maxWidth: 240 }}>
-                <label className="form-label">Payment due</label>
-                <select
-                  className="form-control"
-                  value=""
-                  onChange={e => { const term = PAYMENT_TERMS.find(x => x.id === e.target.value); if (term) setDueDate(addDays(todayET(), term.days)) }}
-                  aria-label="Payment terms"
-                >
-                  <option value="">Choose terms…</option>
-                  {PAYMENT_TERMS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
-                </select>
-                <input type="date" className="form-control" style={{ marginTop: 6 }} value={dueDate} onChange={e => setDueDate(e.target.value)} />
-                <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Terms count from today. Clear the date for no due date. A sent invoice shows as overdue the day after.</div>
-              </div>

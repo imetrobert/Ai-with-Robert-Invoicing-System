@@ -1,4 +1,24 @@
-[src/components/InvoiceForm.jsx lines 538-774; generated piece, edit src/components/InvoiceForm.jsx itself]
+[src/components/InvoiceForm.jsx lines 543-799; generated piece, edit src/components/InvoiceForm.jsx itself]
+
+              <div className="form-group" style={{ maxWidth: 240 }}>
+                <label className="form-label">Date of Service <span className="required">*</span></label>
+                <input type="date" className="form-control" value={serviceDate} onChange={e => setServiceDate(e.target.value)} required />
+              </div>
+
+              <div className="form-group" style={{ maxWidth: 240 }}>
+                <label className="form-label">Payment due</label>
+                <select
+                  className="form-control"
+                  value=""
+                  onChange={e => { const term = PAYMENT_TERMS.find(x => x.id === e.target.value); if (term) setDueDate(addDays(todayET(), term.days)) }}
+                  aria-label="Payment terms"
+                >
+                  <option value="">Choose terms…</option>
+                  {PAYMENT_TERMS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
+                </select>
+                <input type="date" className="form-control" style={{ marginTop: 6 }} value={dueDate} onChange={e => setDueDate(e.target.value)} />
+                <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Terms count from today. Clear the date for no due date. A sent invoice shows as overdue the day after.</div>
+              </div>
 
               <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14, marginTop: 4 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 12 }}>
