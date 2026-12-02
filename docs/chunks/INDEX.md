@@ -5,12 +5,12 @@ then open ONLY that piece's link. Each piece is about 25 KB. To change code, quo
 text from the piece and give the new text; Robert edits the real file in GitHub, never docs/chunks/.
 Rebuilt automatically on every push (workflow "Chunks for free Claude").
 
-## src/components/Dashboard.jsx (34 KB, 759 lines)
+## src/components/Dashboard.jsx (32 KB, 725 lines)
 
-- part 1: lines 1-565 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__Dashboard.jsx.part1.txt
+- part 1: lines 1-563 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__Dashboard.jsx.part1.txt
   summarize, BrandBadge, startOfDay, endOfDay, toDateInputVal, getPresetRange, escapeCSV, exportToCSV, fetchSendLog, fetchInvoices, handleClientFilterInput, chooseBrandView, emailsUsed, inCycle, emailPct, clearAllFilters
-- part 2: lines 566-759 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__Dashboard.jsx.part2.txt
-  StatCard, ReminderSettings, save
+- part 2: lines 564-725 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__Dashboard.jsx.part2.txt
+  StatCard
 
 ## src/components/InvoiceForm.jsx (39 KB, 847 lines)
 
