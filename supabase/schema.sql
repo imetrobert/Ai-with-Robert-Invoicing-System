@@ -332,6 +332,7 @@ create table if not exists public.tax_remittances (
 alter table public.tax_remittances enable row level security;
 grant select, insert, update, delete on table public.tax_remittances to authenticated;
 grant all on table public.tax_remittances to service_role;
+revoke all on table public.tax_remittances from anon;   -- belt and braces: RLS already hides every row from anon
 drop policy if exists "invoicing app only" on public.tax_remittances;
 create policy "invoicing app only" on public.tax_remittances
   for all to authenticated
