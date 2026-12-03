@@ -37,5 +37,7 @@ jobs:
         run: node scripts/check_payments.mjs
       - name: Tax collected, remitted and tax numbers
         run: node scripts/check_remittances.mjs
+      - name: Business expenses maths
+        run: node scripts/check_expenses.mjs
       - name: Business prices match biz.aiwithrobert.com
         run: python3 scripts/check_prices.py

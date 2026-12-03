@@ -40,3 +40,6 @@ invoices.aiwithrobert.com (repo imetrobert/Ai-with-Robert-Invoicing-System): Rea
 
 ## 2026-12-03: larger phone UI
 - He found the app hard to manage on a phone and asked for larger buttons, navigation and text, more elegant. Done: base text 17px, buttons and fields at least 48px tall, larger toggles and checkboxes, inline text sizes under 14px raised by about 2px in the in-app screens (not the client-facing invoice page, which keeps its document sizing), Playfair headings, and on phones (720px and under) a fixed bottom tab bar (Invoices, a raised New button, Tax, Settings) with Sign Out kept at the top right; wide screens keep the top links. The values are in the "Large touch UI" block at the end of src/index.css and Navbar.jsx. No data change.
+
+## 2026-12-03: business expenses for a future sole proprietorship
+Goal: after retirement the business should bring in about $1.5K net a month, filed as a Quebec sole proprietor (federal T2125 + Quebec TP-80-V). Added an Expenses page (receipt photos in a private bucket, GST/QST paid, 50% meals, business-use %), a mileage log with yearly total km (car costs prorated by business km / total km), a year summary (revenue, deductible expenses, net income, GST/QST collected minus claimed back) and an accountant CSV. Kept lean on purpose: no bank feeds, no capital cost allowance, no instalment calculators.

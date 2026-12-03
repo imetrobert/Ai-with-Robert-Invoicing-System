@@ -17,5 +17,5 @@ jobs:
     uses: imetrobert/aiwithrobert-root/.github/workflows/apply-changes-reusable.yml@main
     with:
       setup: ""
-      check: "node scripts/check_money.mjs && node scripts/check_due_and_export.mjs && node scripts/check_usual_services.mjs && node scripts/check_payments.mjs && node scripts/check_remittances.mjs"
+      check: "node scripts/check_money.mjs && node scripts/check_due_and_export.mjs && node scripts/check_usual_services.mjs && node scripts/check_payments.mjs && node scripts/check_remittances.mjs && node scripts/check_expenses.mjs"
       dispatch: "deploy.yml checks.yml chunks.yml"

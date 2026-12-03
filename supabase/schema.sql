@@ -338,3 +338,31 @@ create policy "invoicing app only" on public.tax_remittances
   for all to authenticated
   using (public.has_app_access('invoicing'))
   with check (public.has_app_access('invoicing'));
+
+-- ── Business expenses (migration 20261203150000_business_expenses.sql) ──
+create table if not exists public.expenses (
+  id uuid primary key default gen_random_uuid(),
+  spent_on date not null,
+  vendor text not null,
+  description text,
+  category text not null,   -- see src/lib/expenses.js CATEGORIES
+  brand text check (brand in ('seniors', 'business')),
+  amount_before_tax numeric(12,2) not null default 0,
+  gst numeric(12,2) not null default 0,
+  qst numeric(12,2) not null default 0,
+  tax_recoverable boolean not null default false,
+  business_use_pct numeric(5,2) not null default 100,
+  payment_method text, receipt_path text, notes text,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.mileage_trips (
+  id uuid primary key default gen_random_uuid(),
+  trip_on date not null, from_place text, to_place text,
+  purpose text not null, km numeric(8,1) not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.vehicle_years (
+  year int primary key, total_km numeric(9,1) not null,
+  odometer_start numeric(9,1), odometer_end numeric(9,1)
+);
+-- RLS, grants and policy "invoicing app only" on all three as in the migration; private storage bucket `receipts`.

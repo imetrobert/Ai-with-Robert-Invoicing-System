@@ -106,3 +106,11 @@ Tax Summary screen: choose year, period (full year or a quarter, by service date
   same client, services, discount, tax and notes; new number, today's date, Draft; payments never copied.
 - **Reminders** stay manual (the "Send reminder" button). Automatic reminders were built and removed on 2026-12-02 at Robert's request; the unused `invoice_settings` table and `auto_reminded_at` column were left in the database (harmless).
 - Checks: `node scripts/check_payments.mjs`.
+
+## Business expenses (sole proprietor, Quebec)
+- Page `/expenses` (`src/components/Expenses.jsx`): Expenses, Mileage and Year summary tabs. All maths is in `src/lib/expenses.js`; test `node scripts/check_expenses.mjs`.
+- Add or rename a category: edit `CATEGORIES` in `expenses.js` (id, label, federal T2125 line) AND the `category` check list in the migration/schema (run the change in Supabase). Meals are halved by the `meals` id; car costs are prorated by the `vehicle` id.
+- Receipt photos go to the private Supabase bucket `receipts` (5 MB cap, shrunk to about 1600 px on the phone); viewed by 2-minute signed links. Deleting an expense deletes its photo.
+- "I am registered for GST/QST" ticks per expense: ticked = tax is claimed back (not part of the cost); unticked = tax counts as part of the cost. Before registering, leave it unticked.
+- Equipment over about $500 uses the `capital` category: it is listed but not deducted (capital cost allowance is the accountant's job).
+- Year summary revenue = paid invoices by service date; tax collected = sent and paid invoices. Not tax advice; keep receipts 6 years.
