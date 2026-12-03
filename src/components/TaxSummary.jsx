@@ -102,7 +102,7 @@ export default function TaxSummary({ session }) {
             <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 14 }}>
               Revenue breakdown for CRA and Revenue Québec
             </p>
-            <p style={{ margin: '6px 0 0', fontSize: 13 }}>
+            <p style={{ margin: '6px 0 0', fontSize: 15 }}>
               <Link to="/tax-settings">Tax settings</Link> · <Link to="/tax-remittances">Tax collected and remitted</Link>
             </p>
           </div>
@@ -120,7 +120,7 @@ export default function TaxSummary({ session }) {
         {/* ── Filters ── */}
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 28, padding: '16px 20px', background: '#f8fafc', borderRadius: 10, border: '1px solid #e2e8f0' }}>
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#64748b', marginBottom: 4 }}>TAX YEAR</label>
+            <label style={{ display: 'block', fontSize: 14, fontWeight: 600, color: '#64748b', marginBottom: 4 }}>TAX YEAR</label>
             <select
               value={taxYear}
               onChange={e => setTaxYear(e.target.value)}
@@ -133,13 +133,13 @@ export default function TaxSummary({ session }) {
             </select>
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#64748b', marginBottom: 4 }}>PERIOD</label>
+            <label style={{ display: 'block', fontSize: 14, fontWeight: 600, color: '#64748b', marginBottom: 4 }}>PERIOD</label>
             <select value={period} onChange={e => setPeriod(e.target.value)} className="form-control" style={{ minWidth: 150 }}>
               {Object.entries(QUARTERS).map(([k, q]) => <option key={k} value={k}>{q.label}</option>)}
             </select>
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#64748b', marginBottom: 4 }}>INCLUDE</label>
+            <label style={{ display: 'block', fontSize: 14, fontWeight: 600, color: '#64748b', marginBottom: 4 }}>INCLUDE</label>
             <select
               value={statusFilter}
               onChange={e => setStatusFilter(e.target.value)}
@@ -152,7 +152,7 @@ export default function TaxSummary({ session }) {
             </select>
           </div>
           <div style={{ alignSelf: 'flex-end', paddingBottom: 2 }}>
-            <span style={{ fontSize: 13, color: '#64748b' }}>
+            <span style={{ fontSize: 15, color: '#64748b' }}>
               <strong style={{ color: '#1e293b' }}>{filtered.length}</strong> invoice{filtered.length !== 1 ? 's' : ''} · {statusLabels[statusFilter]}
             </span>
           </div>
@@ -177,11 +177,11 @@ export default function TaxSummary({ session }) {
               <section style={{ marginBottom: 32 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
                   <div style={{ width: 36, height: 36, borderRadius: 8, background: '#1e3a5f', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <span style={{ color: '#fff', fontWeight: 700, fontSize: 13 }}>CRA</span>
+                    <span style={{ color: '#fff', fontWeight: 700, fontSize: 15 }}>CRA</span>
                   </div>
                   <div>
                     <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#1e293b' }}>Canada Revenue Agency</h2>
-                    <span style={{ fontSize: 13, color: '#64748b' }}>Federal taxes — GST / HST</span>
+                    <span style={{ fontSize: 15, color: '#64748b' }}>Federal taxes — GST / HST</span>
                   </div>
                 </div>
 
@@ -228,11 +228,11 @@ export default function TaxSummary({ session }) {
               <section style={{ marginBottom: 32 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
                   <div style={{ width: 36, height: 36, borderRadius: 8, background: '#0f4c81', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <span style={{ color: '#fff', fontWeight: 700, fontSize: 10, textAlign: 'center', lineHeight: 1.2 }}>REV QC</span>
+                    <span style={{ color: '#fff', fontWeight: 700, fontSize: 12, textAlign: 'center', lineHeight: 1.2 }}>REV QC</span>
                   </div>
                   <div>
                     <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#1e293b' }}>Revenue Québec</h2>
-                    <span style={{ fontSize: 13, color: '#64748b' }}>Provincial tax — QST (9.975%)</span>
+                    <span style={{ fontSize: 15, color: '#64748b' }}>Provincial tax — QST (9.975%)</span>
                   </div>
                 </div>
 
@@ -345,9 +345,9 @@ function SummaryCard({ label, value, sub, accent = '#1e3a5f', highlight = false 
       borderRadius: 10,
       padding: '14px 16px',
     }}>
-      <div style={{ fontSize: 12, fontWeight: 600, color: '#64748b', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</div>
+      <div style={{ fontSize: 14, fontWeight: 600, color: '#64748b', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</div>
       <div style={{ fontSize: 22, fontWeight: 700, color: highlight ? '#15803d' : '#1e293b' }}>{value}</div>
-      {sub && <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>{sub}</div>}
+      {sub && <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 2 }}>{sub}</div>}
     </div>
   )
 }
@@ -355,7 +355,7 @@ function SummaryCard({ label, value, sub, accent = '#1e3a5f', highlight = false 
 function GlanceStat({ label, value }) {
   return (
     <div>
-      <div style={{ fontSize: 12, color: '#0369a1', fontWeight: 600, marginBottom: 2 }}>{label}</div>
+      <div style={{ fontSize: 14, color: '#0369a1', fontWeight: 600, marginBottom: 2 }}>{label}</div>
       <div style={{ fontSize: 18, fontWeight: 700, color: '#0c4a6e' }}>{value}</div>
     </div>
   )
@@ -365,7 +365,7 @@ function InvoiceTable({ invoices, columns, rowFn, footerCells }) {
   if (invoices.length === 0) return null
   return (
     <div style={{ overflowX: 'auto', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15 }}>
         <thead>
           <tr style={{ background: '#f8fafc' }}>
             {columns.map(col => (

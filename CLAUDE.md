@@ -52,8 +52,8 @@ re-explore the repo. For any change, open only the file(s) named below.
 | `InvoiceView.jsx` | ~400 | Internal single-invoice view (send, mark paid, PDF) | |
 | `InvoicePublic.jsx` | | Client link, no login (uses RPC `invoice_by_token`) | |
 | `TaxSummary.jsx` | ~415 | GST/QST report; combines both brands | `getTaxBreakdown` |
-| `Login.jsx`, `Navbar.jsx` | small | Auth screen; nav (title hidden under 480px) | |
-| `src/index.css` | | All styles (`.navbar-*` etc.). The brand theme (Seniors sky, Business gold, Both neutral) is the last block, `:root[data-brand=...]`, driven by `src/lib/brandTheme.js` (set by the dashboard switcher and by the invoice on screen; navbar logo follows it) | grep the class |
+| `Login.jsx`, `Navbar.jsx` | small | Auth screen; top bar plus, on phones (720px and under), a bottom tab bar (Invoices, New, Tax, Settings) | |
+| `src/index.css` | | All styles (`.navbar-*` etc.). The brand theme (Seniors sky, Business gold, Both neutral) is the last block, `:root[data-brand=...]`, driven by `src/lib/brandTheme.js`; the "Large touch UI" block after it sets the big text, 48px buttons/fields and the phone tab bar (to resize everything, change the values there) (set by the dashboard switcher and by the invoice on screen; navbar logo follows it) | grep the class |
 
 Surveys are NOT in this app any more: they moved to the toolkit (Surveys screen, `survey_responses` table).
 

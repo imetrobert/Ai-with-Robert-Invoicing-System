@@ -67,12 +67,12 @@ export default function Login() {
           </button>
         </form>
 
-        <p style={{ textAlign: 'center', marginTop: 16, fontSize: 12, color: '#64748b' }}>
+        <p style={{ textAlign: 'center', marginTop: 16, fontSize: 14, color: '#64748b' }}>
           Need an account or access? Email{' '}
           <a href={REQUEST_ACCESS_HREF}>robert@imetrobert.com</a> and Robert will send you a link to register.
         </p>
 
-        <p style={{ textAlign: 'center', marginTop: 20, fontSize: 11, color: '#94a3b8' }}>
+        <p style={{ textAlign: 'center', marginTop: 20, fontSize: 13, color: '#94a3b8' }}>
           🔒 Private access only — aiwithrobert.com
         </p>
       </div>

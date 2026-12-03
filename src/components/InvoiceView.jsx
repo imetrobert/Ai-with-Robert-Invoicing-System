@@ -171,16 +171,16 @@ export default function InvoiceView() {
           <span className={`badge badge-${invoice.status}`}>{sc.label}</span>
           {late > 0 && <span className="badge badge-overdue">Overdue {late} day{late !== 1 ? 's' : ''}</span>}
           {invoice.emailed_at && (
-            <span style={{ fontSize: 12, color: 'var(--success)', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ fontSize: 14, color: 'var(--success)', display: 'flex', alignItems: 'center', gap: 4 }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
               Emailed {formatDateShort(utcToETDateStr(invoice.emailed_at))}
             </span>
           )}
-          <span style={{ fontSize: 12, color: (invoice.view_count || 0) > 0 ? 'var(--blue)' : 'var(--muted)', fontWeight: 600 }}>
+          <span style={{ fontSize: 14, color: (invoice.view_count || 0) > 0 ? 'var(--blue)' : 'var(--muted)', fontWeight: 600 }}>
             👁 {invoice.view_count || 0} invoice link click{invoice.view_count !== 1 ? 's' : ''}
             {invoice.first_viewed_at ? ` · first clicked ${formatDateShort(utcToETDateStr(invoice.first_viewed_at))}` : ''}
           </span>
-          <span style={{ fontSize: 12, color: (invoice.pdf_download_count || 0) > 0 ? 'var(--blue)' : 'var(--muted)', fontWeight: 600 }}>
+          <span style={{ fontSize: 14, color: (invoice.pdf_download_count || 0) > 0 ? 'var(--blue)' : 'var(--muted)', fontWeight: 600 }}>
             ⬇ {invoice.pdf_download_count || 0} PDF download{invoice.pdf_download_count !== 1 ? 's' : ''}
           </span>
         </div>
@@ -215,30 +215,30 @@ export default function InvoiceView() {
               <div style={{ color: 'white' }}>
                 <div style={{ fontFamily: "'Playfair Display', serif", fontSize: 17, fontWeight: 700 }}>{brand.name}</div>
                 <div style={{ fontSize: 14, fontWeight: 700, color: brand.accent, marginTop: 1, marginBottom: 3 }}>{t(langOf(invoice), `for_${brand.id}`)}</div>
-                <div style={{ fontSize: 11, opacity: .7 }}>{CONTACT.email} · {brand.website}</div>
+                <div style={{ fontSize: 13, opacity: .7 }}>{CONTACT.email} · {brand.website}</div>
               </div>
             </div>
             <div style={{ textAlign: 'right', color: 'white' }}>
               <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: 2 }}>INVOICE</div>
-              <div style={{ fontFamily: 'monospace', fontSize: 11, opacity: .8 }}>{invoice.invoice_number}</div>
+              <div style={{ fontFamily: 'monospace', fontSize: 13, opacity: .8 }}>{invoice.invoice_number}</div>
             </div>
           </div>
 
           <div className="card-body">
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
               <div>
-                <div style={{ fontSize: 10, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 4 }}>Bill To</div>
+                <div style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 4 }}>Bill To</div>
                 <div style={{ fontSize: 16, fontWeight: 700 }}>{invoice.client_company || invoice.client_name}</div>
-                {invoice.client_company && invoice.client_name && <div style={{ color: 'var(--muted)', fontSize: 12 }}>Attn: {invoice.client_name}</div>}
-                {invoice.client_email && <div style={{ color: 'var(--muted)', fontSize: 12 }}>{invoice.client_email}</div>}
+                {invoice.client_company && invoice.client_name && <div style={{ color: 'var(--muted)', fontSize: 14 }}>Attn: {invoice.client_name}</div>}
+                {invoice.client_email && <div style={{ color: 'var(--muted)', fontSize: 14 }}>{invoice.client_email}</div>}
                 {(invoice.address_line1 || invoice.address_city) && (
-                  <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 3, lineHeight: 1.5 }}>
+                  <div style={{ color: 'var(--muted)', fontSize: 14, marginTop: 3, lineHeight: 1.5 }}>
                     {invoice.address_line1 && <div>{invoice.address_line1}</div>}
                     {invoice.address_line2 && <div>{invoice.address_line2}</div>}
                     <div>{[invoice.address_city, invoice.province, invoice.address_postal].filter(Boolean).join(', ')}</div>
                   </div>
                 )}
-                {!invoice.address_line1 && invoice.province && <div style={{ color: 'var(--muted)', fontSize: 12 }}>{invoice.province}</div>}
+                {!invoice.address_line1 && invoice.province && <div style={{ color: 'var(--muted)', fontSize: 14 }}>{invoice.province}</div>}
               </div>
               <div style={{ textAlign: 'right' }}>
                 <MetaRow label="Service Date" value={formatDate(invoice.service_date)} />
@@ -270,7 +270,7 @@ export default function InvoiceView() {
                     return (
                       <tr key={i}>
                         <td style={{ fontWeight: 600 }}>{svc.service_name}</td>
-                        <td style={{ color: 'var(--muted)', fontSize: 12 }}>{svc.description}</td>
+                        <td style={{ color: 'var(--muted)', fontSize: 14 }}>{svc.description}</td>
                         <td style={{ textAlign: 'center' }}>{qtyLabel}</td>
                         <td style={{ textAlign: 'right' }}>{formatCAD(svc.rate)}</td>
                         <td style={{ textAlign: 'right', fontWeight: 700 }}>{formatCAD(amount)}</td>
@@ -284,8 +284,8 @@ export default function InvoiceView() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {invoice.notes && (
                 <div style={{ padding: '10px 14px', background: 'var(--bg)', borderLeft: '3px solid var(--blue)', borderRadius: 4 }}>
-                  <div style={{ fontSize: 10, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 4 }}>Notes</div>
-                  <p style={{ fontSize: 13, color: 'var(--muted)', whiteSpace: 'pre-line' }}>{invoice.notes}</p>
+                  <div style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 4 }}>Notes</div>
+                  <p style={{ fontSize: 15, color: 'var(--muted)', whiteSpace: 'pre-line' }}>{invoice.notes}</p>
                 </div>
               )}
               <div className="invoice-totals">
@@ -312,14 +312,14 @@ export default function InvoiceView() {
             </div>
           </div>
 
-          <div style={{ background: brand.accent, color: brand.navy, fontWeight: 600, textAlign: 'center', padding: '10px 16px', fontSize: 11 }}>
+          <div style={{ background: brand.accent, color: brand.navy, fontWeight: 600, textAlign: 'center', padding: '10px 16px', fontSize: 13 }}>
             Thank you for choosing {brand.name}! —{' '}
             {invoice.gst_enabled ? `${taxLabel} at ${taxRate}%` : 'GST/QST/HST not applicable at this time.'}
           </div>
         </div>
 
         <div className="card" style={{ marginTop: 12, padding: '12px 16px' }}>
-          <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, marginBottom: 8 }}>Mark as:</div>
+          <div style={{ fontSize: 14, color: 'var(--muted)', fontWeight: 600, marginBottom: 8 }}>Mark as:</div>
           <div style={{ display: 'flex', gap: 8 }}>
             {['draft', 'sent', 'paid'].map(s => (
               <button key={s} className={`btn btn-sm ${invoice.status === s ? 'btn-navy' : 'btn-ghost'}`}
@@ -332,11 +332,11 @@ export default function InvoiceView() {
         </div>
 
         <div className="card" style={{ marginTop: 12, padding: '12px 16px' }}>
-          <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, marginBottom: 8 }}>
+          <div style={{ fontSize: 14, color: 'var(--muted)', fontWeight: 600, marginBottom: 8 }}>
             Payments received · {formatCAD(amountPaid(invoice))} of {formatCAD(invoice.total || 0)} · {formatCAD(balanceDue(invoice))} left
           </div>
           {paymentsOf(invoice).map((p, i) => (
-            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, padding: '4px 0', borderBottom: '1px solid var(--border)' }}>
+            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 15, padding: '4px 0', borderBottom: '1px solid var(--border)' }}>
               <span>{formatDateShort(p.date)}{p.method ? ` · ${p.method}` : ''}</span>
               <span>{formatCAD(p.amount)} <button className="btn btn-ghost btn-sm" onClick={() => removePayment(i)} aria-label="Remove this payment">✕</button></span>
             </div>
@@ -357,7 +357,7 @@ export default function InvoiceView() {
             <input type="checkbox" checked={!!invoice.repeat_monthly} onChange={toggleRepeat} />
             Repeat monthly
           </label>
-          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
+          <div style={{ fontSize: 14, color: 'var(--muted)', marginTop: 4 }}>
             {invoice.repeat_monthly
               ? `The dashboard offers next month's copy on ${formatDate(invoice.repeat_next)}. You review it before it is sent.`
               : 'For monthly clients: the dashboard reminds you each month and makes the new draft in one tap.'}
@@ -418,8 +418,8 @@ export default function InvoiceView() {
 function MetaRow({ label, value }) {
   return (
     <div style={{ marginBottom: 4 }}>
-      <span style={{ fontSize: 10, textTransform: 'uppercase', color: 'var(--muted)', marginRight: 6 }}>{label}:</span>
-      <span style={{ fontWeight: 600, fontSize: 13 }}>{value}</span>
+      <span style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--muted)', marginRight: 6 }}>{label}:</span>
+      <span style={{ fontWeight: 600, fontSize: 15 }}>{value}</span>
     </div>
   )
 }
