@@ -6,6 +6,7 @@ import Navbar from './Navbar'
 import { generateInvoicePDF } from '../lib/pdfGenerator'
 import { sendInvoiceEmail } from '../lib/emailService'
 import { brandOf, brandCssVars, CONTACT } from '../lib/brands'
+import { setBrandTheme } from '../lib/brandTheme'
 import { t, langOf } from '../lib/i18n'
 import { formatCAD, formatDate, formatDateShort, STATUS_COLORS, daysOverdue, getProvinceTaxLabel, getProvinceTaxRate, utcToETDateStr, todayET } from '../lib/invoiceUtils'
 import { amountPaid, balanceDue, isPartlyPaid, paymentsOf, withPayment, withoutPayment } from '../lib/payments'
@@ -68,6 +69,7 @@ export default function InvoiceView() {
     const { data, error } = await supabase.from('invoices').select('*').eq('id', id).single()
     if (error || !data) { navigate('/'); return }
     setInvoice(data)
+    setBrandTheme(brandOf(data).id)
     setLoading(false)
   }
 

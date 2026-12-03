@@ -8,6 +8,7 @@ import LeadImport, { suggestServiceIds } from './LeadImport'
 import { usualServiceLines } from '../lib/usualServices'
 import { BRAND_LIST, DEFAULT_BRAND, brandOf } from '../lib/brands'
 import { nextMonthly } from '../lib/recurring'
+import { setBrandTheme } from '../lib/brandTheme'
 import { fetchTaxSettings, NO_TAX_SETTINGS, numbersFor, activeFor } from '../lib/taxSettings'
 import { generateInvoiceNumber, calculateTotals, formatCAD, getProvinceTaxLabel, getProvinceTaxRate, CANADIAN_PROVINCES, PAYMENT_TERMS, DEFAULT_TERMS_DAYS, addDays, todayET } from '../lib/invoiceUtils'
 
@@ -176,6 +177,9 @@ export default function InvoiceForm() {
     if (isEditing) loadInvoice()
     else if (searchParams.get('from')) copyFrom(searchParams.get('from'), searchParams.get('repeat') === '1')
   }, [id])
+
+  // The app's colours follow the brand of the invoice being written or edited.
+  useEffect(() => { setBrandTheme(brand) }, [brand])
 
   // New invoices start with tax on when registered for this brand (a copy keeps its source's choice).
   useEffect(() => {

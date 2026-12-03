@@ -1,8 +1,12 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { useBrandTheme } from '../lib/brandTheme'
+import { BRANDS } from '../lib/brands'
 
 export default function Navbar({ session }) {
   const navigate = useNavigate()
+  const theme = useBrandTheme()   // 'all' | 'seniors' | 'business'
+  const logo = theme === 'all' ? `${import.meta.env.BASE_URL}logos/master.png` : BRANDS[theme].logo
 
   async function handleLogout() {
     await supabase.auth.signOut()
@@ -13,14 +17,14 @@ export default function Navbar({ session }) {
     <nav className="navbar">
       <Link to="/" className="navbar-brand">
         <img
-          src={`${import.meta.env.BASE_URL}logos/master.png`}
+          src={logo}
           alt="AI With Robert"
           className="navbar-logo"
           onError={e => { e.target.style.display = 'none' }}
         />
         <div className="navbar-title">
           <span className="navbar-name">AI With Robert</span>
-          <span className="navbar-sub">Invoicing</span>
+          <span className="navbar-sub">Invoicing · {theme === 'all' ? 'Both businesses' : BRANDS[theme].label}</span>
         </div>
       </Link>
 
