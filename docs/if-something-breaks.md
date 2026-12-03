@@ -1,5 +1,6 @@
 # If something breaks (read this first, then fix only what it names)
 
+0. **An email from GitHub says "Run failed":** open https://raw.githubusercontent.com/imetrobert/aiwithrobert-root/main/docs/WORKFLOW-ERRORS.md and follow only the row for this repo and workflow (it covers every workflow in every repo). Ask Robert for the last ~20 lines of the red step if he pasted only the email.
 1. **A red check or an email from GitHub:** Actions tab, open the failed run, read the last 20 lines of the red step. "Pages build and deployment" red once: re-run the job (usually a transient GitHub error).
 2. **A pull request (for example from Dependabot) has a red "PR build check" or "Checks":** do not merge it; open the red step and fix or close the PR.
 3. **"Checks" red:** a price in `src/lib/services.js` no longer equals the Business site (`python3 scripts/check_prices.py`), or money/tax/due-date code changed (`node scripts/check_money.mjs`, `node scripts/check_due_and_export.mjs`). Fix whichever side is wrong; never edit a check to make it pass.
