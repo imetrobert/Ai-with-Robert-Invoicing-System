@@ -73,14 +73,14 @@ export default function TaxSettings({ session }) {
               </div>
             ))}
 
-            <p style={{ fontSize: 13, color: '#64748b' }}>
+            <p style={{ fontSize: 15, color: '#64748b' }}>
               With tax on, new invoices charge GST/HST (and QST in Quebec) by default. On each invoice you can still switch tax off, or hide the
               numbers. A copy of the numbers is kept on each invoice that charges tax, so changing them here never alters invoices already made.
               If you are registered for GST/HST only, leave QST blank. The numbers for each set stay saved when you switch between "same" and "own".
             </p>
             {msg.text && <p style={{ color: msg.ok ? '#15803d' : '#b91c1c', fontWeight: 600 }}>{msg.text}</p>}
             <button className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
-            <p style={{ marginTop: 16, fontSize: 13 }}><Link to="/tax-remittances">Record tax you paid to CRA / Revenu Québec →</Link></p>
+            <p style={{ marginTop: 16, fontSize: 15 }}><Link to="/tax-remittances">Record tax you paid to CRA / Revenu Québec →</Link></p>
           </form>
         )}
       </div>

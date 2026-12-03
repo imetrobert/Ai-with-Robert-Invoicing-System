@@ -23,7 +23,7 @@ function summarize(list) {
 function BrandBadge({ brand }) {
   const b = brandOf(brand)
   return (
-    <span style={{ display: 'inline-block', fontSize: 10, fontWeight: 700, padding: '1px 7px', borderRadius: 999, background: b.tint, color: b.accentText, border: `1px solid ${b.accent}`, letterSpacing: .3 }}>
+    <span style={{ display: 'inline-block', fontSize: 12, fontWeight: 700, padding: '1px 7px', borderRadius: 999, background: b.tint, color: b.accentText, border: `1px solid ${b.accent}`, letterSpacing: .3 }}>
       {b.label}
     </span>
   )
@@ -355,9 +355,9 @@ export default function Dashboard() {
 
         {brandView === 'all' && (
           <div className="card" style={{ padding: '10px 14px', marginBottom: 10 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 6 }}>Breakdown by business</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 6 }}>Breakdown by business</div>
             {perBrand.map(r => (
-              <div key={r.brand.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: '1px solid var(--border)', fontSize: 13 }}>
+              <div key={r.brand.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: '1px solid var(--border)', fontSize: 15 }}>
                 <span style={{ fontWeight: 700, color: r.brand.accentText }}>{r.brand.label} <span style={{ color: 'var(--muted)', fontWeight: 500 }}>· {r.count}</span></span>
                 <span style={{ textAlign: 'right' }}>
                   <span style={{ color: 'var(--success)', fontWeight: 700 }}>{formatCAD(r.collected)}</span>
@@ -378,9 +378,9 @@ export default function Dashboard() {
 
         {repeatList.length > 0 && (
           <div className="card" style={{ padding: '10px 14px', marginBottom: 10 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 6 }}>Ready to repeat this month</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 6 }}>Ready to repeat this month</div>
             {repeatList.map(inv => (
-              <div key={inv.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: '1px solid var(--border)', fontSize: 13 }}>
+              <div key={inv.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: '1px solid var(--border)', fontSize: 15 }}>
                 <span>{inv.client_company || inv.client_name} · {formatCAD(inv.total || 0)}</span>
                 <Link className="btn btn-navy btn-sm" to={`/invoice/new?from=${inv.id}&repeat=1`}>Create draft</Link>
               </div>
@@ -396,10 +396,10 @@ export default function Dashboard() {
 
         <div className="card" style={{ padding: '12px 16px', marginBottom: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>
+            <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--muted)' }}>
               📧 EmailJS quota this cycle
             </span>
-            <span style={{ fontSize: 12, fontWeight: 700, color: emailColor }}>
+            <span style={{ fontSize: 14, fontWeight: 700, color: emailColor }}>
               {emailsUsed} / {EMAIL_LIMIT} &nbsp;·&nbsp; {emailsLeft} left
             </span>
           </div>
@@ -407,7 +407,7 @@ export default function Dashboard() {
             <div style={{ height: '100%', width: `${Math.min(emailPct, 100)}%`, background: emailColor, borderRadius: 999, transition: 'width .4s' }} />
           </div>
           {emailsLeft <= 10 && (
-            <div style={{ marginTop: 6, fontSize: 11, color: emailColor, fontWeight: 600 }}>
+            <div style={{ marginTop: 6, fontSize: 13, color: emailColor, fontWeight: 600 }}>
               {emailsLeft === 0
                 ? 'Quota reached — emails will fail until cycle resets on the 10th.'
                 : `Only ${emailsLeft} email${emailsLeft === 1 ? '' : 's'} left this cycle — resets on the 10th.`}
@@ -445,7 +445,7 @@ export default function Dashboard() {
                   background: 'var(--blue)', color: 'white',
                   borderRadius: '50%', width: 16, height: 16,
                   display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 10, fontWeight: 700, lineHeight: 1, marginLeft: 2,
+                  fontSize: 12, fontWeight: 700, lineHeight: 1, marginLeft: 2,
                 }}>
                   {activeFilterCount}
                 </span>
@@ -498,13 +498,13 @@ export default function Dashboard() {
                       onClick={() => setStatusFilter(s.id)}
                     >
                       {s.id !== 'all' && (
-                        <span className={`badge badge-${s.id}`} style={{ marginRight: 4, padding: '1px 6px', fontSize: 9 }}>
+                        <span className={`badge badge-${s.id}`} style={{ marginRight: 4, padding: '1px 6px', fontSize: 12 }}>
                           {s.label}
                         </span>
                       )}
                       {s.id === 'all' ? 'All statuses' : s.label}
                       {s.id !== 'all' && (
-                        <span style={{ color: 'var(--muted)', fontWeight: 400, marginLeft: 2, fontSize: 11 }}>
+                        <span style={{ color: 'var(--muted)', fontWeight: 400, marginLeft: 2, fontSize: 13 }}>
                           ({s.id === 'overdue' ? brandInvoices.filter(i => daysOverdue(i) > 0).length : brandInvoices.filter(i => (i.status || 'draft') === s.id).length})
                         </span>
                       )}
@@ -530,7 +530,7 @@ export default function Dashboard() {
                 {datePreset === 'custom' && (
                   <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.5px', whiteSpace: 'nowrap' }}>From</label>
+                      <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.5px', whiteSpace: 'nowrap' }}>From</label>
                       <input
                         type="date"
                         className="form-control"
@@ -541,7 +541,7 @@ export default function Dashboard() {
                       />
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.5px', whiteSpace: 'nowrap' }}>To</label>
+                      <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.5px', whiteSpace: 'nowrap' }}>To</label>
                       <input
                         type="date"
                         className="form-control"
@@ -556,7 +556,7 @@ export default function Dashboard() {
                       <button
                         className="btn btn-sm btn-ghost"
                         onClick={() => { setCustomFrom(''); setCustomTo('') }}
-                        style={{ fontSize: 11, color: 'var(--muted)' }}
+                        style={{ fontSize: 13, color: 'var(--muted)' }}
                       >
                         Reset
                       </button>
@@ -610,7 +610,7 @@ export default function Dashboard() {
             background: 'var(--blue-pale)', border: '1px solid #bfdbfe',
             borderRadius: 8, padding: '10px 14px', marginBottom: 12,
             display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center',
-            fontSize: 13,
+            fontSize: 15,
           }}>
             <span style={{ color: 'var(--blue)', fontWeight: 700 }}>
               Showing {filtered.length} of {brandInvoices.length} invoice{brandInvoices.length !== 1 ? 's' : ''}
@@ -665,7 +665,7 @@ export default function Dashboard() {
                       <div className="invoice-client">{inv.client_company || inv.client_name}</div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
                         <span className="invoice-number">{inv.invoice_number}</span>
-                        {inv.language === 'fr' && <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 999, background: '#e2e8f0', color: '#334155' }}>FR</span>}
+                        {inv.language === 'fr' && <span style={{ fontSize: 12, fontWeight: 700, padding: '1px 6px', borderRadius: 999, background: '#e2e8f0', color: '#334155' }}>FR</span>}
                         {brandView === 'all' && <BrandBadge brand={inv} />}
                         <span className="invoice-date">{formatDateShort(inv.service_date)}</span>
                       </div>
@@ -678,8 +678,8 @@ export default function Dashboard() {
                           Paid
                         </span>
                       )}
-                      {late > 0 && <span className="badge badge-overdue" style={{ padding: '1px 8px', fontSize: 10 }}>Overdue {late}d</span>}
-                      {isPartlyPaid(inv) && <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--success)' }}>Paid {formatCAD(amountPaid(inv))} · {formatCAD(balanceDue(inv))} left</span>}
+                      {late > 0 && <span className="badge badge-overdue" style={{ padding: '1px 8px', fontSize: 12 }}>Overdue {late}d</span>}
+                      {isPartlyPaid(inv) && <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--success)' }}>Paid {formatCAD(amountPaid(inv))} · {formatCAD(balanceDue(inv))} left</span>}
                       {isSent && (
                         <span className="unpaid-tag">
                           <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
@@ -694,12 +694,12 @@ export default function Dashboard() {
                       {STATUS_COLORS[inv.status]?.label || 'Draft'}
                     </span>
                     {inv.emailed_at ? (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, color: 'var(--success)', fontWeight: 600 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 13, color: 'var(--success)', fontWeight: 600 }}>
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
                         Emailed
                       </span>
                     ) : (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, color: '#94a3b8', fontWeight: 600 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 13, color: '#94a3b8', fontWeight: 600 }}>
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
                         Not emailed
                       </span>
@@ -718,8 +718,8 @@ export default function Dashboard() {
 function StatCard({ label, value, accent, warn }) {
   return (
     <div className="card" style={{ padding: '12px 14px' }}>
-      <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.5px', color: 'var(--muted)', marginBottom: 3 }}>{label}</div>
-      <div style={{ fontSize: 17, fontWeight: 700, color: accent ? 'var(--success)' : warn ? 'var(--danger)' : 'var(--navy)', fontFamily: 'monospace', wordBreak: 'break-all' }}>
+      <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '.5px', color: 'var(--muted)', marginBottom: 3 }}>{label}</div>
+      <div style={{ fontSize: 21, fontWeight: 700, color: accent ? 'var(--success)' : warn ? 'var(--danger)' : 'var(--navy)', fontFamily: 'monospace', wordBreak: 'break-all' }}>
         {value}
       </div>
     </div>

@@ -93,10 +93,10 @@ export default function LeadImport({ onPick }) {
       </button>
       {open && (
         <div style={{ marginTop: 8, border: '1px solid var(--border)', borderRadius: 10, background: 'white', maxHeight: 320, overflowY: 'auto' }}>
-          {loading && <div style={{ padding: 12, color: 'var(--muted)', fontSize: 13 }}>Loading…</div>}
-          {error && <div style={{ padding: 12, color: 'var(--danger)', fontSize: 13 }}>{error}</div>}
+          {loading && <div style={{ padding: 12, color: 'var(--muted)', fontSize: 15 }}>Loading…</div>}
+          {error && <div style={{ padding: 12, color: 'var(--danger)', fontSize: 15 }}>{error}</div>}
           {!loading && !error && leads.length === 0 && (
-            <div style={{ padding: 12, color: 'var(--muted)', fontSize: 13 }}>No inquiries or waitlist sign-ups yet.</div>
+            <div style={{ padding: 12, color: 'var(--muted)', fontSize: 15 }}>No inquiries or waitlist sign-ups yet.</div>
           )}
           {leads.map(l => (
             <button
@@ -107,7 +107,7 @@ export default function LeadImport({ onPick }) {
               onClick={() => { onPick(l); setOpen(false) }}
             >
               <div style={{ fontWeight: 700, fontSize: 14 }}>{l.name}{l.organization ? ` · ${l.organization}` : ''}</div>
-              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+              <div style={{ fontSize: 14, color: 'var(--muted)' }}>
                 {l.site === 'seniors' ? 'Seniors' : 'Business'} · {l.source} · {when(l.created_at)} · {l.email}
               </div>
             </button>
