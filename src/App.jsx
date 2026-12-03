@@ -7,6 +7,8 @@ import InvoiceForm from './components/InvoiceForm'
 import InvoiceView from './components/InvoiceView'
 import InvoicePublic from './components/InvoicePublic'
 import TaxSummary from './components/TaxSummary'
+import TaxSettings from './components/TaxSettings'
+import TaxRemittances from './components/TaxRemittances'
 
 export default function App() {
   const [session, setSession] = useState(null)
@@ -41,6 +43,8 @@ export default function App() {
         <Route path="/invoice/:id/edit" element={session ? <InvoiceForm />   : <Navigate to="/login" replace />} />
         <Route path="/invoice/public/:token" element={<InvoicePublic />} />
         <Route path="/tax-summary"     element={session ? <TaxSummary session={session} /> : <Navigate to="/login" replace />} />
+        <Route path="/tax-settings"    element={session ? <TaxSettings session={session} /> : <Navigate to="/login" replace />} />
+        <Route path="/tax-remittances" element={session ? <TaxRemittances session={session} /> : <Navigate to="/login" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Router>

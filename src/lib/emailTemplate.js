@@ -1,6 +1,6 @@
 import { brandOf, CONTACT } from './brands'
 import { t, langOf, fmtPct } from './i18n'
-import { taxNumberText } from './taxNumbers'
+import { taxNumberText, invoiceTaxNumbers } from './taxNumbers'
 import { escapeHtml, textToHtml } from './html'
 import { amountPaid, balanceDue, isPartlyPaid } from './payments'
 import { formatCAD, formatDate, getProvinceTaxLabel, getProvinceTaxRate, utcToETDateStr } from './invoiceUtils'
@@ -187,7 +187,7 @@ ${reminder
         <tr>
           <td style="background:#1e293b;padding:24px 36px;text-align:center;">
             <div style="font-size:13px;color:#94a3b8;">${brand.name} · Côte Saint-Luc, QC · ${CONTACT.email}</div>
-            ${taxNumberText(lang) ? `<div style="font-size:12px;color:#94a3b8;margin-top:6px;">${taxNumberText(lang)}</div>` : ''}
+            ${taxNumberText(lang, invoiceTaxNumbers(invoice)) ? `<div style="font-size:12px;color:#94a3b8;margin-top:6px;">${taxNumberText(lang, invoiceTaxNumbers(invoice))}</div>` : ''}
             <div style="font-size:12px;color:#64748b;margin-top:6px;">© ${new Date().getFullYear()} ${brand.name}. ${L('rights')}</div>
           </td>
         </tr>

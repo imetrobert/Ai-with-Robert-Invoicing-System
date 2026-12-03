@@ -35,7 +35,7 @@ re-explore the repo. For any change, open only the file(s) named below.
 | Email sending (EmailJS; template Subject is `{{subject}}`) | wording and layout `src/lib/emailTemplate.js`, sending `src/lib/emailService.js` |
 | EmailJS quota log (200 per cycle, resets on the 10th) | `src/lib/emailLog.js` + table `email_send_log` |
 | Email header banners (images, because Gmail dark mode inverts HTML) | `scripts/build_email_banners.py` (Pillow) writes `public/logos/email-<brand>-<lang>.png`; if colours, logos or wording change, run Actions, **Rebuild email banners** (makes a branch and a link in the run summary; you tap Create pull request; no computer needed) |
-| GST/QST registration numbers (blank until Robert has them; fill in and they print everywhere) | `src/lib/taxNumbers.js` (recipe "Add the GST/QST numbers" in `docs/common-edits.md`) |
+| GST/QST registration (switch, numbers shared or per brand, show/hide on invoices) | the app's **Tax Settings** page (`TaxSettings.jsx`, `src/lib/taxSettings.js`, table `invoice_settings`); numbers are copied onto each invoice that charges tax (`invoiceTaxNumbers` in `src/lib/taxNumbers.js`). Tax paid to CRA / Revenu Quebec: **Tax collected and remitted** page (`TaxRemittances.jsx`, `src/lib/remittances.js`, table `tax_remittances`). Recipe "Tax registration" in `docs/common-edits.md` |
 | Due dates, overdue, reminders, accountant CSV | `invoiceUtils.js` (`daysOverdue`), `emailService.js` (`reminder`), `accountantExport.js`; recipes in `docs/common-edits.md` |
 | Supabase client | `src/lib/supabase.js` |
 | Partial payments (`invoices.payments`), balance due on PDF / client page / email | `src/lib/payments.js`; payments panel in `InvoiceView.jsx` |
@@ -53,7 +53,7 @@ re-explore the repo. For any change, open only the file(s) named below.
 | `InvoicePublic.jsx` | | Client link, no login (uses RPC `invoice_by_token`) | |
 | `TaxSummary.jsx` | ~415 | GST/QST report; combines both brands | `getTaxBreakdown` |
 | `Login.jsx`, `Navbar.jsx` | small | Auth screen; nav (title hidden under 480px) | |
-| `src/index.css` | | All styles (`.navbar-*` etc.) | grep the class |
+| `src/index.css` | | All styles (`.navbar-*` etc.). The brand theme (Seniors sky, Business gold, Both neutral) is the last block, `:root[data-brand=...]`, driven by `src/lib/brandTheme.js` (set by the dashboard switcher and by the invoice on screen; navbar logo follows it) | grep the class |
 
 Surveys are NOT in this app any more: they moved to the toolkit (Surveys screen, `survey_responses` table).
 
@@ -67,7 +67,7 @@ RLS: authenticated users only; anon reaches data only through the RPC/view.
 ## Cheap-edit habits
 
 Recipes for the likely edits are in `docs/common-edits.md`. Safety checks: `node scripts/check_money.mjs` (tax, discounts, invoice numbers) and
-`python3 scripts/check_prices.py` (Business rates equal biz.aiwithrobert.com), `node scripts/check_due_and_export.mjs` (due dates, accountant CSV, tax number format), `node scripts/check_payments.mjs` (partial payments, monthly repeat); the weekly "Checks" workflow runs both.
+`python3 scripts/check_prices.py` (Business rates equal biz.aiwithrobert.com), `node scripts/check_due_and_export.mjs` (due dates, accountant CSV, tax number format), `node scripts/check_payments.mjs` (partial payments, monthly repeat), `node scripts/check_remittances.mjs` (tax collected vs remitted, tax-number printing); the weekly "Checks" workflow runs both.
 
 
 - Wording change on a client document: `src/lib/i18n.js` only (EN + FR together).
@@ -92,4 +92,4 @@ Big files are cut into ~25 KB pieces in `docs/chunks/` (index: `docs/chunks/INDE
 Never ask Robert to hand-edit a file on his iPhone. Give the fix as ONE change file (format and rules:
 https://raw.githubusercontent.com/imetrobert/aiwithrobert-root/main/docs/CHANGE-FILES.md) and tell him to create it in this
 repo as `changes/SHORT-NAME.txt`. The "Apply change file" workflow applies it all-or-nothing, runs this repo's checks
-(`node scripts/check_money.mjs && node scripts/check_due_and_export.mjs && node scripts/check_usual_services.mjs && node scripts/check_payments.mjs`), commits and restarts the build. Copy FIND text from the current file (or its docs/chunks piece), never from memory.
+(`node scripts/check_money.mjs && node scripts/check_due_and_export.mjs && node scripts/check_usual_services.mjs && node scripts/check_payments.mjs && node scripts/check_remittances.mjs`), commits and restarts the build. Copy FIND text from the current file (or its docs/chunks piece), never from memory.

@@ -6,6 +6,7 @@ import { formatCAD, formatDateShort, STATUS_COLORS, utcToETDateStr, daysOverdue,
 import { amountPaid, balanceDue, isPartlyPaid } from '../lib/payments'
 import { dueForRepeat } from '../lib/recurring'
 import { BRANDS, BRAND_LIST, brandOf } from '../lib/brands'
+import { setBrandTheme } from '../lib/brandTheme'
 
 // Totals for a list of invoices (paid = collected, everything else = outstanding)
 // Collected counts partial payments too; outstanding is what is still owed (drafts included, as before).
@@ -217,8 +218,9 @@ export default function Dashboard() {
 
   function chooseBrandView(v) {
     setBrandView(v)
-    try { localStorage.setItem('dashboardBrandView', v) } catch {}
+    setBrandTheme(v, true)
   }
+  useEffect(() => { setBrandTheme(brandView) }, [])
 
   const filtered = useMemo(() => {
     let result = brandInvoices
@@ -323,24 +325,32 @@ export default function Dashboard() {
       <Navbar session={session} />
       <div className="main-content">
 
-        <div style={{ display: 'flex', gap: 6, marginBottom: 10, padding: 4, background: 'var(--border)', borderRadius: 12 }} role="tablist" aria-label="Business view">
-          {[{ id: 'all', label: 'All', count: invoices.length }, ...BRAND_LIST.map(b => ({ id: b.id, label: b.label, count: invoices.filter(i => brandOf(i).id === b.id).length, brand: b }))].map(t => {
-            const active = brandView === t.id
-            const accent = t.brand ? t.brand.accent : '#11304C'
-            return (
-              <button
-                key={t.id}
-                role="tab"
-                aria-selected={active}
-                onClick={() => chooseBrandView(t.id)}
-                style={{ flex: 1, padding: '10px 6px', border: 'none', borderRadius: 9, cursor: 'pointer', fontWeight: 700, fontSize: 14, fontFamily: 'inherit',
-                  background: active ? 'white' : 'transparent', color: active ? '#11304C' : 'var(--muted)',
-                  boxShadow: active ? `0 1px 4px rgba(0,0,0,.15), inset 0 -3px 0 ${accent}` : 'none' }}
-              >
-                {t.label} <span style={{ fontWeight: 500, opacity: .7 }}>({t.count})</span>
-              </button>
-            )
-          })}
+        <div className="brand-switch" role="tablist" aria-label="Business view">
+          {[{ id: 'all', label: 'Both', sub: 'All invoices', count: invoices.length }, ...BRAND_LIST.map(b => ({ id: b.id, label: b.label, sub: b.website, count: invoices.filter(i => brandOf(i).id === b.id).length, brand: b }))].map(t => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={brandView === t.id}
+              className={`brand-tab${brandView === t.id ? ' active' : ''}`}
+              data-tab={t.id}
+              onClick={() => chooseBrandView(t.id)}
+            >
+              <span className="brand-tab-name">{t.label}</span>
+              <span className="brand-tab-count">{t.count}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="brand-hero">
+          {brandView !== 'all' && <img src={BRANDS[brandView].logo} alt="" className="brand-hero-logo" />}
+          <div className="brand-hero-text">
+            <h1>{brandView === 'all' ? 'Both businesses' : `AI With Robert · ${BRANDS[brandView].label}`}</h1>
+            <p>{brandView === 'all' ? 'Seniors training and Business consulting, side by side' : BRANDS[brandView].tagline}</p>
+          </div>
+          <Link to={brandView === 'all' ? '/invoice/new' : `/invoice/new?brand=${brandView}`} className="btn btn-primary">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            New Invoice
+          </Link>
         </div>
 
         {brandView === 'all' && (
@@ -405,13 +415,6 @@ export default function Dashboard() {
           )}
         </div>
 
-        <div className="page-header">
-          <h1>{brandView === 'all' ? 'All Invoices' : `${BRANDS[brandView].label} Invoices`}</h1>
-          <Link to={brandView === 'all' ? '/invoice/new' : `/invoice/new?brand=${brandView}`} className="btn btn-primary btn-sm">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            New Invoice
-          </Link>
-        </div>
 
         <div className="form-group" style={{ marginBottom: 8 }}>
           <input

@@ -443,3 +443,80 @@ textarea.form-control { resize: vertical; min-height: 80px; font-size: 15px; }
   color: var(--muted);
   margin-bottom: 8px;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Brand theme (2026-12-03). The app takes on the colours of the business being
+   worked on: <html data-brand="all|seniors|business"> is set by src/lib/brandTheme.js.
+   Seniors = sky blue, Business = gold, both on the shared navy; "all" is neutral navy
+   with a sky-to-gold line. Only variables and a few components change; layout is untouched.
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root {
+  --brand-accent: #3FA7E0;
+  --brand-text:   #1F77AE;
+  --brand-tint:   #EAF5FC;
+  --brand-line:   linear-gradient(90deg, #3FA7E0 0%, #3FA7E0 50%, #C9A227 50%, #C9A227 100%);
+}
+:root[data-brand="seniors"] {
+  --blue: #1F77AE; --blue-light: #3FA7E0; --blue-pale: #EAF5FC;
+  --brand-accent: #3FA7E0; --brand-text: #1F77AE; --brand-tint: #EAF5FC;
+  --brand-line: linear-gradient(90deg, #3FA7E0, #7CC4EC);
+}
+:root[data-brand="business"] {
+  --blue: #8A6D0B; --blue-light: #C9A227; --blue-pale: #FBF6E6;
+  --brand-accent: #C9A227; --brand-text: #8A6D0B; --brand-tint: #FBF6E6;
+  --brand-line: linear-gradient(90deg, #C9A227, #E3C766);
+}
+:root[data-brand="all"] {
+  --blue: #1e4a76; --blue-light: #3b6ea5; --blue-pale: #E8EEF5;
+  --brand-text: #153457; --brand-tint: #F3F6FA;
+}
+.btn-primary:hover { filter: brightness(.9); background: var(--blue); }
+
+body { background: linear-gradient(180deg, var(--brand-tint) 0, var(--bg) 260px) no-repeat, var(--bg); }
+
+/* Navbar: navy with a thin line in the brand colour */
+.navbar { background: linear-gradient(135deg, var(--navy-dark) 0%, var(--navy) 100%); border-bottom: 3px solid transparent;
+  border-image: var(--brand-line) 1; }
+.navbar-logo { background: white; padding: 2px; transition: transform .2s; }
+.navbar-brand:hover .navbar-logo { transform: scale(1.06); }
+.navbar-sub { letter-spacing: .3px; }
+.nav-link { border-radius: 8px; transition: background .15s, color .15s; }
+.nav-link:hover { background: rgba(255,255,255,.1); color: white; }
+
+/* Cards: softer, a little more air */
+.card { border-radius: 14px; box-shadow: 0 1px 2px rgba(21,52,87,.05), 0 6px 20px rgba(21,52,87,.06); }
+.card-header { background: linear-gradient(135deg, var(--navy) 0%, #1e4a76 100%); border-bottom: 3px solid var(--brand-accent); }
+.btn { border-radius: 10px; }
+.btn-primary { box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.form-control:focus { border-color: var(--brand-accent); box-shadow: 0 0 0 3px var(--brand-tint); }
+.toggle input:checked + .toggle-slider { background: var(--brand-text); }
+
+/* Brand switcher: three tiles */
+.brand-switch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.brand-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px 11px; cursor: pointer;
+  font-family: inherit; background: white; border: 1.5px solid var(--border); border-radius: 14px; color: var(--muted);
+  border-top: 4px solid var(--tab-accent, var(--border)); transition: all .18s; }
+.brand-tab[data-tab="all"]      { --tab-accent: linear-gradient(90deg,#3FA7E0,#C9A227); border-top-color: #94a3b8; }
+.brand-tab[data-tab="seniors"]  { --tab-accent: #3FA7E0; border-top-color: #3FA7E0; }
+.brand-tab[data-tab="business"] { --tab-accent: #C9A227; border-top-color: #C9A227; }
+.brand-tab:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(21,52,87,.1); }
+.brand-tab-name  { font-family: 'Playfair Display', serif; font-weight: 700; font-size: 15px; }
+.brand-tab-count { font-size: 12px; font-weight: 600; opacity: .75; }
+.brand-tab.active { color: var(--navy); box-shadow: 0 6px 18px rgba(21,52,87,.14); transform: translateY(-1px); }
+.brand-tab[data-tab="seniors"].active  { background: #EAF5FC; border-color: #3FA7E0; }
+.brand-tab[data-tab="business"].active { background: #FBF6E6; border-color: #C9A227; }
+.brand-tab[data-tab="all"].active      { background: #F3F6FA; border-color: #94a3b8; }
+
+/* Brand hero: logo, name, tagline and New Invoice */
+.brand-hero { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; padding: 14px 16px;
+  background: var(--brand-tint); border: 1px solid var(--border); border-left: 5px solid var(--brand-accent); border-radius: 14px; }
+:root[data-brand="all"] .brand-hero { border-left-color: #94a3b8; }
+.brand-hero-logo { height: 44px; width: 44px; object-fit: contain; border-radius: 10px; background: white; padding: 3px; flex-shrink: 0; }
+.brand-hero-text { flex: 1; min-width: 160px; }
+.brand-hero-text h1 { font-family: 'Playfair Display', serif; font-size: 19px; color: var(--navy); line-height: 1.25; }
+.brand-hero-text p { font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+
+/* Stat cards and invoice rows pick up the brand accent */
+.stats-grid .card { border-top: 3px solid var(--brand-accent); }
+:root[data-brand="all"] .stats-grid .card { border-top-color: #94a3b8; }
+.invoice-row:hover { border-color: var(--brand-accent); box-shadow: 0 4px 16px rgba(21,52,87,.1); }

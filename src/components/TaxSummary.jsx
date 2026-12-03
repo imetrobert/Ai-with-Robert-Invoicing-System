@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import Navbar from './Navbar'
 import { formatCAD, round2, getTaxBreakdown } from '../lib/invoiceUtils'
@@ -100,6 +101,9 @@ export default function TaxSummary({ session }) {
             <h1 style={{ fontSize: 24, fontWeight: 700, color: 'var(--navy)', margin: 0 }}>Tax Summary</h1>
             <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 14 }}>
               Revenue breakdown for CRA and Revenue Québec
+            </p>
+            <p style={{ margin: '6px 0 0', fontSize: 13 }}>
+              <Link to="/tax-settings">Tax settings</Link> · <Link to="/tax-remittances">Tax collected and remitted</Link>
             </p>
           </div>
           <button onClick={handlePrint} className="btn btn-primary" style={{ gap: 6, display: 'flex', alignItems: 'center' }}>

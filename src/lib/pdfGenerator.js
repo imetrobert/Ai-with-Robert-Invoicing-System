@@ -4,7 +4,7 @@ import autoTable from 'jspdf-autotable'
 import { formatCAD, formatDate, utcToETDateStr, getProvinceTaxLabel, getProvinceTaxRate } from './invoiceUtils'
 import { t, langOf, fmtPct, pdfSafe } from './i18n'
 import { brandOf, hexToRgb, CONTACT } from './brands'
-import { taxNumberText } from './taxNumbers'
+import { taxNumberText, invoiceTaxNumbers } from './taxNumbers'
 
 // Neutral colours shared by both brands.
 const BASE = {
@@ -278,7 +278,7 @@ function _drawFooter(doc, invoice, pageH, margin, pageW) {
   doc.setFontSize(7.5)
   doc.setTextColor(...BRAND.navy)
   const brand = brandOf(invoice)
-  const taxNos = pdfSafe(taxNumberText(LANG))   // empty until the numbers are filled in (src/lib/taxNumbers.js)
+  const taxNos = pdfSafe(taxNumberText(LANG, invoiceTaxNumbers(invoice)))   // empty until the numbers are filled in (Tax settings page, stored on the invoice)
   const ys = taxNos ? [4, 8, 12, 16.5] : [5, 10, 15]
   doc.text(L('thanks'), pageW / 2, footY + ys[0],  { align: 'center' })
   doc.text(CONTACT.address, pageW / 2, footY + ys[1], { align: 'center' })
