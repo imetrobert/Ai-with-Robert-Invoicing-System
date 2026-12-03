@@ -2,6 +2,7 @@ import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 import { supabase } from './lib/supabase'
 import Login from './components/Login'
+import AccessGate from './components/AccessGate'
 import Dashboard from './components/Dashboard'
 import InvoiceForm from './components/InvoiceForm'
 import InvoiceView from './components/InvoiceView'
@@ -38,15 +39,15 @@ export default function App() {
     <Router>
       <Routes>
         <Route path="/login" element={!session ? <Login /> : <Navigate to="/" replace />} />
-        <Route path="/"                element={session ? <Dashboard />      : <Navigate to="/login" replace />} />
-        <Route path="/invoice/new"     element={session ? <InvoiceForm />    : <Navigate to="/login" replace />} />
-        <Route path="/invoice/:id"     element={session ? <InvoiceView />    : <Navigate to="/login" replace />} />
-        <Route path="/invoice/:id/edit" element={session ? <InvoiceForm />   : <Navigate to="/login" replace />} />
+        <Route path="/"                element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><Dashboard /></AccessGate>      : <Navigate to="/login" replace />} />
+        <Route path="/invoice/new"     element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><InvoiceForm /></AccessGate>    : <Navigate to="/login" replace />} />
+        <Route path="/invoice/:id"     element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><InvoiceView /></AccessGate>    : <Navigate to="/login" replace />} />
+        <Route path="/invoice/:id/edit" element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><InvoiceForm /></AccessGate>   : <Navigate to="/login" replace />} />
         <Route path="/invoice/public/:token" element={<InvoicePublic />} />
-        <Route path="/tax-summary"     element={session ? <TaxSummary session={session} /> : <Navigate to="/login" replace />} />
-        <Route path="/tax-settings"    element={session ? <TaxSettings session={session} /> : <Navigate to="/login" replace />} />
-        <Route path="/expenses" element={session ? <Expenses session={session} /> : <Navigate to="/login" replace />} />
-        <Route path="/tax-remittances" element={session ? <TaxRemittances session={session} /> : <Navigate to="/login" replace />} />
+        <Route path="/tax-summary"     element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><TaxSummary session={session} /></AccessGate> : <Navigate to="/login" replace />} />
+        <Route path="/tax-settings"    element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><TaxSettings session={session} /></AccessGate> : <Navigate to="/login" replace />} />
+        <Route path="/expenses" element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><Expenses session={session} /></AccessGate> : <Navigate to="/login" replace />} />
+        <Route path="/tax-remittances" element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><TaxRemittances session={session} /></AccessGate> : <Navigate to="/login" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Router>
