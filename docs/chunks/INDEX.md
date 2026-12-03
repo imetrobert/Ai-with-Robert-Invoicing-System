@@ -5,17 +5,17 @@ then open ONLY that piece's link. Each piece is about 25 KB. To change code, quo
 text from the piece and give the new text; Robert edits the real file in GitHub, never docs/chunks/.
 Rebuilt automatically on every push (workflow "Chunks for free Claude").
 
-## src/components/Dashboard.jsx (32 KB, 725 lines)
+## src/components/Dashboard.jsx (32 KB, 728 lines)
 
-- part 1: lines 1-563 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__Dashboard.jsx.part1.txt
+- part 1: lines 1-566 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__Dashboard.jsx.part1.txt
   summarize, BrandBadge, startOfDay, endOfDay, toDateInputVal, getPresetRange, escapeCSV, exportToCSV, fetchSendLog, fetchInvoices, handleClientFilterInput, chooseBrandView, emailsUsed, inCycle, emailPct, clearAllFilters
-- part 2: lines 564-725 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__Dashboard.jsx.part2.txt
+- part 2: lines 567-728 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__Dashboard.jsx.part2.txt
   StatCard
 
-## src/components/InvoiceForm.jsx (39 KB, 847 lines)
+## src/components/InvoiceForm.jsx (41 KB, 886 lines)
 
-- part 1: lines 1-544 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__InvoiceForm.jsx.part1.txt
+- part 1: lines 1-549 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__InvoiceForm.jsx.part1.txt
   EMPTY_LINE, initialBrand, NumInput, AutocompleteField, handleChange, handleSelect, fetchClients, unique, generateNumber, changeBrand, loadInvoice, copyFrom, applyLeadParams, name, quoteLines, applyQuoteDiscount, importLead, prefillUsualServices, handleClientSelect, handleCompanySelect, handleServiceSelect, updateLine, addLine, removeLine, lineTotal, handleSave
-- part 2: lines 545-847 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__InvoiceForm.jsx.part2.txt
+- part 2: lines 550-886 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__InvoiceForm.jsx.part2.txt
   NotesSuggest
 

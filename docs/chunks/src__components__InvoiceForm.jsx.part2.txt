@@ -1,4 +1,29 @@
-[src/components/InvoiceForm.jsx lines 545-847; generated piece, edit src/components/InvoiceForm.jsx itself]
+[src/components/InvoiceForm.jsx lines 550-886; generated piece, edit src/components/InvoiceForm.jsx itself]
+
+              <div className="form-group">
+                <label className="form-label">Invoice language</label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {LANGS.map(l => {
+                    const active = l.id === language
+                    return (
+                      <button
+                        key={l.id} type="button"
+                        onClick={() => setLanguage(l.id)}
+                        aria-pressed={active}
+                        style={{
+                          flex: 1, padding: '10px 8px', borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: 'pointer',
+                          border: `2px solid ${active ? 'var(--navy)' : 'var(--border)'}`,
+                          background: active ? 'var(--navy)' : 'white',
+                          color: active ? 'white' : 'var(--muted)',
+                        }}
+                      >
+                        {l.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Sets the language of the PDF, email and client link. Your own service names, descriptions and notes stay as you type them.</div>
+              </div>
 
               <div className="form-row">
                 <div className="form-group">
@@ -216,6 +241,15 @@
                 </label>
                 <span><strong>Include {taxLabel}{province ? ` (${taxRate}%)` : ''}</strong>{!province && ' — Select province first'}</span>
               </div>
+              {gstEnabled && (storedNumbers.gst || activeFor(taxSettings, brand)) && (
+                <div className="toggle-row" style={{ marginTop: 10, marginBottom: 0 }}>
+                  <label className="toggle">
+                    <input type="checkbox" checked={showNumbers} onChange={e => setShowNumbers(e.target.checked)} />
+                    <span className="toggle-slider" />
+                  </label>
+                  <span>Show my tax numbers on this invoice</span>
+                </div>
+              )}
 
               <div className="form-totals">
                 <div className="form-totals-row"><span>Subtotal</span><span>{formatCAD(totals.subtotal)}</span></div>

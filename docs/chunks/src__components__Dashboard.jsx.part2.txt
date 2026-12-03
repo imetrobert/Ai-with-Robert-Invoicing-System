@@ -1,4 +1,4 @@
-[src/components/Dashboard.jsx lines 564-725; generated piece, edit src/components/Dashboard.jsx itself]
+[src/components/Dashboard.jsx lines 567-728; generated piece, edit src/components/Dashboard.jsx itself]
 
               <div>
                 <div className="filter-section-label">Client Name</div>
