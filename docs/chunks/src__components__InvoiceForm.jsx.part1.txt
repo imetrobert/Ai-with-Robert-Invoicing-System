@@ -509,7 +509,7 @@ export default function InvoiceForm() {
       <Navbar session={session} />
       <div className="main-content">
         <div className="page-header">
-          <h1>{isEditing ? 'Edit Invoice' : 'New Invoice'} <span style={{ fontSize: 13, fontWeight: 700, color: brandOf(brand).accentText, marginLeft: 6 }}>· {brandOf(brand).label}</span></h1>
+          <h1>{isEditing ? 'Edit Invoice' : 'New Invoice'} <span style={{ fontSize: 15, fontWeight: 700, color: brandOf(brand).accentText, marginLeft: 6 }}>· {brandOf(brand).label}</span></h1>
           <Link to={isEditing ? `/invoice/${id}` : '/'} className="btn btn-ghost btn-sm">Cancel</Link>
         </div>
 
@@ -546,5 +546,5 @@ export default function InvoiceForm() {
                     )
                   })}
                 </div>
-                {isEditing && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>The brand can't change on a saved invoice (it sets the invoice number).</div>}
+                {isEditing && <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>The brand can't change on a saved invoice (it sets the invoice number).</div>}
               </div>

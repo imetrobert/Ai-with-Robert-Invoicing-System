@@ -22,7 +22,7 @@
                     )
                   })}
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Sets the language of the PDF, email and client link. Your own service names, descriptions and notes stay as you type them.</div>
+                <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Sets the language of the PDF, email and client link. Your own service names, descriptions and notes stay as you type them.</div>
               </div>
 
               <div className="form-row">
@@ -88,12 +88,12 @@
                   {PAYMENT_TERMS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
                 </select>
                 <input type="date" className="form-control" style={{ marginTop: 6 }} value={dueDate} onChange={e => setDueDate(e.target.value)} />
-                <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Terms count from today. Clear the date for no due date. A sent invoice shows as overdue the day after.</div>
+                <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>Terms count from today. Clear the date for no due date. A sent invoice shows as overdue the day after.</div>
               </div>
 
               <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14, marginTop: 4 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 12 }}>
-                  Client Address <span style={{ color: 'var(--muted)', fontWeight: 400, textTransform: 'none', fontSize: 12 }}>(optional — selecting a client name above auto-fills these)</span>
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 12 }}>
+                  Client Address <span style={{ color: 'var(--muted)', fontWeight: 400, textTransform: 'none', fontSize: 14 }}>(optional — selecting a client name above auto-fills these)</span>
                 </div>
 
                 <AutocompleteField
@@ -198,7 +198,7 @@
 
                     {/* Fix: was className="line-item-amount" which has no CSS rule — use inline style */}
                     {lineTotal(item) > 0 && (
-                      <div style={{ fontSize: 13, color: 'var(--muted)', textAlign: 'right', marginTop: 4 }}>
+                      <div style={{ fontSize: 15, color: 'var(--muted)', textAlign: 'right', marginTop: 4 }}>
                         {item.service_id === 'group-workshop'
                           ? `${item.people || 1} × ${item.quantity || 1} × ${formatCAD(item.rate || 0)} = `
                           : `${item.quantity || 1} × ${formatCAD(item.rate || 0)} = `}
@@ -328,7 +328,7 @@ function NotesSuggest({ value, suggestions, onSelect }) {
           key={i}
           className="autocomplete-item"
           onMouseDown={() => { onSelect(item); setShow(false) }}
-          style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+          style={{ fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
         >
           {item}
         </div>
