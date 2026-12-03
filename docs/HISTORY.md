@@ -43,3 +43,6 @@ invoices.aiwithrobert.com (repo imetrobert/Ai-with-Robert-Invoicing-System): Rea
 
 ## 2026-12-03: business expenses for a future sole proprietorship
 Goal: after retirement the business should bring in about $1.5K net a month, filed as a Quebec sole proprietor (federal T2125 + Quebec TP-80-V). Added an Expenses page (receipt photos in a private bucket, GST/QST paid, 50% meals, business-use %), a mileage log with yearly total km (car costs prorated by business km / total km), a year summary (revenue, deductible expenses, net income, GST/QST collected minus claimed back) and an accountant CSV. Kept lean on purpose: no bank feeds, no capital cost allowance, no instalment calculators.
+
+## 2026-12-03: "no access" screen
+- An account signed in without a grant for this app used to see an empty app (the database already hid all data through has_app_access). The app now checks has_app_access on sign-in and shows a "no access" message with Sign out instead (React apps: src/components/AccessGate.jsx wrapping the signed-in routes; Claims: enterApp() in index.html). The public invoice link stays open. Found when the separate administrator login (platform admin only, no app grants) opened the ETF app empty.
