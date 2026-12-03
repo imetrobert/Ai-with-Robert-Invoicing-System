@@ -32,6 +32,12 @@ export default function Navbar({ session }) {
           Tax Summary
         </Link>
         <Link
+          to="/tax-settings"
+          className="nav-link"
+        >
+          Tax Settings
+        </Link>
+        <Link
           to="/"
           className="nav-link"
         >

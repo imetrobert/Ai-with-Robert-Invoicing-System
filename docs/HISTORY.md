@@ -33,3 +33,6 @@ invoices.aiwithrobert.com (repo imetrobert/Ai-with-Robert-Invoicing-System): Rea
 
 ## 2026-12-02: change-file robot
 - Fixes from free Claude now arrive as change files pasted into changes/ (guide: docs/CHANGE-FILES.md in aiwithrobert-root). .github/workflows/apply-changes.yml calls the shared robot, which runs this repo's checks and restarts its build/deploy workflows. Robert never hand-edits code on the iPhone.
+
+## 2026-12-03: tax registration in the app
+- He is not registered yet but wants to start charging and remitting GST/QST in the app if he grows. Built: Tax Settings page (registered switch, show/hide numbers switch, one shared set of numbers or separate Seniors and Business sets), numbers copied onto each invoice that charges tax (so old invoices never change), per-invoice show/hide, and a Tax collected and remitted page (record payments to the CRA and Revenu Quebec, shows still owed). Migration 20261203120000 (grants included). Numbers moved out of src/lib/taxNumbers.js (TAX_NUMBERS kept blank). Test: scripts/check_remittances.mjs. Not built: input tax credits, filing periods and deadlines.

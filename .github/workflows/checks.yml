@@ -35,5 +35,7 @@ jobs:
         run: node scripts/check_due_and_export.mjs
       - name: Partial payments and monthly repeat
         run: node scripts/check_payments.mjs
+      - name: Tax collected, remitted and tax numbers
+        run: node scripts/check_remittances.mjs
       - name: Business prices match biz.aiwithrobert.com
         run: python3 scripts/check_prices.py

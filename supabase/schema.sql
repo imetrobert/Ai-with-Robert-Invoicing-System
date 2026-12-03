@@ -186,7 +186,10 @@ with (security_invoker = on) as
     client_company,
     language,
     due_date,
-    payments
+    payments,
+    gst_number,
+    qst_number,
+    show_tax_numbers
    from invoices;
 
 revoke all on table public.invoice_public_v from anon, authenticated, public;
@@ -302,3 +305,35 @@ create policy "invoicing app only" on public.invoice_settings
   with check (public.has_app_access('invoicing'));
 
 notify pgrst, 'reload schema';
+
+-- Added 2026-12-03 (see migrations/20261203120000_tax_settings_and_remittances.sql)
+-- Tax registration settings, tax numbers copied onto each invoice that charges tax, and tax paid to the CRA / Revenu Quebec.
+alter table public.invoice_settings add column if not exists tax_registered boolean not null default false;
+alter table public.invoice_settings add column if not exists show_tax_numbers boolean not null default true;
+alter table public.invoice_settings add column if not exists tax_shared boolean not null default true;
+alter table public.invoice_settings add column if not exists gst_number text not null default '';
+alter table public.invoice_settings add column if not exists qst_number text not null default '';
+alter table public.invoice_settings add column if not exists seniors_gst_number text not null default '';
+alter table public.invoice_settings add column if not exists seniors_qst_number text not null default '';
+alter table public.invoice_settings add column if not exists business_gst_number text not null default '';
+alter table public.invoice_settings add column if not exists business_qst_number text not null default '';
+alter table public.invoices add column if not exists gst_number text;
+alter table public.invoices add column if not exists qst_number text;
+alter table public.invoices add column if not exists show_tax_numbers boolean not null default true;
+create table if not exists public.tax_remittances (
+  id uuid primary key default gen_random_uuid(),
+  agency text not null check (agency in ('cra', 'rq')),
+  brand text check (brand in ('seniors', 'business')),
+  paid_on date not null,
+  amount numeric(12,2) not null check (amount >= 0),
+  period_label text, reference text, notes text,
+  created_at timestamptz not null default now()
+);
+alter table public.tax_remittances enable row level security;
+grant select, insert, update, delete on table public.tax_remittances to authenticated;
+grant all on table public.tax_remittances to service_role;
+drop policy if exists "invoicing app only" on public.tax_remittances;
+create policy "invoicing app only" on public.tax_remittances
+  for all to authenticated
+  using (public.has_app_access('invoicing'))
+  with check (public.has_app_access('invoicing'));

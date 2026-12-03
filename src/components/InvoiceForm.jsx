@@ -8,6 +8,7 @@ import LeadImport, { suggestServiceIds } from './LeadImport'
 import { usualServiceLines } from '../lib/usualServices'
 import { BRAND_LIST, DEFAULT_BRAND, brandOf } from '../lib/brands'
 import { nextMonthly } from '../lib/recurring'
+import { fetchTaxSettings, NO_TAX_SETTINGS, numbersFor, activeFor } from '../lib/taxSettings'
 import { generateInvoiceNumber, calculateTotals, formatCAD, getProvinceTaxLabel, getProvinceTaxRate, CANADIAN_PROVINCES, PAYMENT_TERMS, DEFAULT_TERMS_DAYS, addDays, todayET } from '../lib/invoiceUtils'
 
 // Business lines are open-ended (service name + description + qty x rate), so they
@@ -144,6 +145,9 @@ export default function InvoiceForm() {
   const [discountType, setDiscountType] = useState('none')
   const [discountValue, setDiscountValue] = useState('')
   const [gstEnabled, setGstEnabled] = useState(false)
+  const [taxSettings, setTaxSettings] = useState(NO_TAX_SETTINGS)
+  const [showNumbers, setShowNumbers] = useState(true)
+  const [storedNumbers, setStoredNumbers] = useState({ gst: '', qst: '' })   // numbers already saved on the invoice being edited
   const [notes, setNotes] = useState('')
   const [dueDate, setDueDate] = useState(() => addDays(todayET(), DEFAULT_TERMS_DAYS))
   const [status, setStatus] = useState('draft')
@@ -164,9 +168,19 @@ export default function InvoiceForm() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => setSession(session))
     fetchClients()
+    // Tax settings: when registered, a brand-new invoice starts with tax ON (a copy keeps its source's choice).
+    fetchTaxSettings().then(s => {
+      setTaxSettings(s)
+      if (!id && !searchParams.get('from')) setShowNumbers(s.show)
+    })
     if (isEditing) loadInvoice()
     else if (searchParams.get('from')) copyFrom(searchParams.get('from'), searchParams.get('repeat') === '1')
   }, [id])
+
+  // New invoices start with tax on when registered for this brand (a copy keeps its source's choice).
+  useEffect(() => {
+    if (!isEditing && !searchParams.get('from')) setGstEnabled(activeFor(taxSettings, brand))
+  }, [taxSettings, brand])
 
   // New invoices: (re)generate the number whenever the brand changes, because each
   // brand has its own sequence. Editing keeps the number it was created with.
@@ -215,6 +229,8 @@ export default function InvoiceForm() {
     const { data, error } = await supabase.from('invoices').select('*').eq('id', id).single()
     if (error || !data) { navigate('/'); return }
     setBrand(brandOf(data).id)
+    setStoredNumbers({ gst: data.gst_number || '', qst: data.qst_number || '' })
+    setShowNumbers(data.show_tax_numbers !== false)
     setInvoiceNumber(data.invoice_number)
     setLanguage(data.language === 'fr' ? 'fr' : 'en')
     setClientCompany(data.client_company || '')
@@ -442,6 +458,16 @@ export default function InvoiceForm() {
       gst_amount: totals.gstAmount, subtotal: totals.subtotal,
       total: totals.total, notes: notes.trim() || null, status,
       due_date: dueDate || null,
+    }
+    // Keep a copy of the registration numbers on invoices that charge tax (older invoices keep the ones they had).
+    // Only added when there is something to save, so invoices without tax never touch these columns.
+    if (gstEnabled) {
+      const mine = activeFor(taxSettings, brand) ? numbersFor(taxSettings, brand) : { gst: '', qst: '' }
+      const g = storedNumbers.gst || mine.gst
+      const q = storedNumbers.qst || mine.qst
+      if (g) payload.gst_number = g
+      if (q) payload.qst_number = q
+      if (g || q) payload.show_tax_numbers = showNumbers
     }
 
     let result
@@ -759,6 +785,15 @@ export default function InvoiceForm() {
                 </label>
                 <span><strong>Include {taxLabel}{province ? ` (${taxRate}%)` : ''}</strong>{!province && ' — Select province first'}</span>
               </div>
+              {gstEnabled && (storedNumbers.gst || activeFor(taxSettings, brand)) && (
+                <div className="toggle-row" style={{ marginTop: 10, marginBottom: 0 }}>
+                  <label className="toggle">
+                    <input type="checkbox" checked={showNumbers} onChange={e => setShowNumbers(e.target.checked)} />
+                    <span className="toggle-slider" />
+                  </label>
+                  <span>Show my tax numbers on this invoice</span>
+                </div>
+              )}
 
               <div className="form-totals">
                 <div className="form-totals-row"><span>Subtotal</span><span>{formatCAD(totals.subtotal)}</span></div>

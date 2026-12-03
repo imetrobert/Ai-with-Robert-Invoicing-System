@@ -61,19 +61,20 @@ The toolkit's Won lead card has "Create invoice" (`#/invoice/new?brand=..&lead_n
 a returning client (same email) gets saved address and usual services; a new one gets the name, email, company and language, and a suggested service line from their latest `site_inquiries` row (`suggestServiceIds`).
 Change the parameter names in both repos together (toolkit `invoiceUrl()` in index.html).
 
-## Add the GST/QST registration numbers (when you get them)
-1. Open `src/lib/taxNumbers.js` and type them between the quotes of `TAX_NUMBERS`: `gst: '123456789 RT0001'` (CRA, 9 digits + RT0001) and `qst: '1234567890 TQ0001'` (Revenu Quebec, 10 digits + TQ0001). Leave one blank if you only have the other.
-2. Commit to `main`. That is all: filled numbers print by themselves in the PDF footer, on the client invoice page and in the invoice email footer (EN: "GST/HST no.", "QST no."; FR: "N° TPS/TVH", "N° TVQ"). Blank = nothing printed.
-3. `node scripts/check_due_and_export.mjs` (also run weekly by Checks) fails if a number has the wrong shape.
-4. Already-sent invoices do not change in the inbox, but their PDF and client link show the numbers the next time they are opened (the numbers are not stored on the invoice). Only invoice dates after you were registered should show them: if you register mid-year, tell Claude and it will add a "show from date".
-Wording of the labels: `LABELS` in the same file. Where they print: `_drawFooter` in `pdfGenerator.js`, `InvoicePublic.jsx` footer, `emailService.js` footer.
+## Tax registration (GST/QST numbers, charging tax, remitting)
+Everything is in the app, no file to edit. Migration `20261203120000_tax_settings_and_remittances.sql` (run by hand first, then deploy).
+1. **Tax Settings** page (navbar, or a link on Tax Summary). Switches: "I am registered and charge GST/QST" (off = no tax charged by default and nothing printed), "Show my tax numbers on invoices", and "Do both brands use the same numbers?" (one shared set, or separate Seniors and Business sets; both sets stay saved when you switch). Number shapes are checked: GST/HST `123456789 RT0001`, QST `1234567890 TQ0001`. Leave QST blank if registered for GST/HST only.
+2. When registered, a NEW invoice starts with tax ON (for that brand) and a "Show my tax numbers on this invoice" switch; either can be changed per invoice. Each invoice that charges tax keeps a COPY of the numbers (`invoices.gst_number`, `qst_number`, `show_tax_numbers`), so changing the settings never alters old invoices. The copy prints in the PDF footer, client invoice page and email footer (`invoiceTaxNumbers` in `src/lib/taxNumbers.js`; labels there too). Editing an old invoice that charged tax before you were registered does not add numbers unless tax is on and you are registered.
+3. **Tax collected and remitted** page: tax on Sent and Paid invoices (CRA = GST/HST, Revenu Quebec = QST) minus the payments you record (date, amount, period, confirmation number). Shows "still owed" or "overpaid". With separate numbers it shows one block per brand and each payment is recorded "for" a brand. It is a simple tally: it does not subtract tax paid on purchases (input tax credits); remittance periods and deadlines are not tracked.
+4. Checks: `node scripts/check_remittances.mjs` (tally and number printing) and `node scripts/check_due_and_export.mjs` (number format).
+5. Source of truth for who may register: see the $30,000 checklist below. Never turn the switch on before you hold a number.
 
 ## Sales are nearing $30,000: register for GST/QST (checklist)
 Why this exists: while taxable sales stay at or under $30,000 (the "small supplier" limit, counted over any single calendar quarter and the four quarters before it), registering for GST/QST is NOT required, and nothing in the app warns you when you cross the line. Crossing it without registering is a legal problem, so check on purpose. Source: Revenu Quebec, "Small Suppliers" and "How to Register for the GST and QST" (revenuquebec.ca). General information, not tax advice: confirm with Revenu Quebec or an accountant.
 1. Every quarter (Jan, Apr, Jul, Oct): open Tax Summary, pick the last four quarters, and read the "Taxable" total with both brands included (both brands bill under one master business, so they count together).
 2. Over about $22,000 in that period: start the registration. Apply for the QST BEFORE the sale that takes you over $30,000 (Revenu Quebec: "Registering for the GST and QST", online on Mon dossier / Clic Revenu); GST (CRA) within 30 days of that sale. Registering for QST also registers GST.
-3. When you get the numbers, follow "Add the GST/QST registration numbers" above (type them in `src/lib/taxNumbers.js`).
-4. New invoices: switch tax on in the invoice form (the `gst_enabled` toggle, Quebec = GST+QST 14.975%). Before you are registered, leave it OFF: the invoice then says "GST/QST/HST not applicable at this time." and charges no tax. Never charge tax without a number.
+3. When you get the numbers, follow "Tax registration" above (type them on the Tax Settings page).
+4. Turn on "I am registered and charge GST/QST" on the Tax Settings page; new invoices then start with tax on (Quebec = GST+QST 14.975%). Before you are registered, leave it OFF: the invoice then says "GST/QST/HST not applicable at this time." and charges no tax. Never charge tax without a number.
 5. Prices on the websites already say "before GST/QST", so no wording change is needed.
 Voluntary registering earlier is allowed but you must then charge tax on every sale and stay registered at least one year; not recommended while sales are small.
 
@@ -82,7 +83,7 @@ Why: a sole proprietor who trades under a name that is not their own first and l
 - Cost (2026): $41 to register, then a $41 annual registration fee, entered on line 438 of the personal Quebec return. The annual updating declaration is free. You receive a NEQ (Quebec enterprise number).
 - Done online at quebec.ca (search "Registraire des entreprises" > register a sole proprietorship). Registration is due within 60 days of starting to operate under the name (secondary source; confirm with the REQ).
 - Privacy: the register is public. Before filing, ask Entreprises Quebec how to register without showing a home address (Robert does not publish his home address anywhere).
-- The NEQ is not a tax number: do NOT type it into `src/lib/taxNumbers.js`.
+- The NEQ is not a tax number: do NOT type it on the Tax Settings page.
 
 ## Due dates, overdue and reminders
 - `invoices.due_date` (date, optional) and `invoices.reminded_at`; migration `supabase/migrations/20261127120000_add_due_date_and_reminders.sql` (run by hand first, then deploy).
