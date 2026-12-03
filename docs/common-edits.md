@@ -21,6 +21,7 @@ Rate x Quantity is the line total; each line stays editable on the invoice.
 
 ## Reword anything the client sees (PDF, public page, email)
 `src/lib/i18n.js`: change the EN and FR strings together. The in-app admin screens stay English.
+The file is small (about 6 KB): read it whole from its raw link and write one change file with two FIND/REPLACE blocks, the EN line and the FR line (each key appears once per language, e.g. `    thanks: '...'`). Inside single quotes write a French apostrophe as `\'` or switch the line to double quotes; the robot builds the app and refuses the change if a quote is broken.
 
 ## Change brand colours, logo or tagline
 `src/lib/brands.js` (logos in `public/logos/`). Email header banners are images (Gmail dark mode inverts HTML): rebuild the four banner pictures:
