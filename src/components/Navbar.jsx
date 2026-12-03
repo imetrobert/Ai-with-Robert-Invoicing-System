@@ -30,6 +30,7 @@ export default function Navbar({ session }) {
 
         {/* Wide screens: links in the top bar. Phones use the tab bar below instead. */}
         <div className="navbar-actions">
+          <Link to="/expenses" className="nav-link nav-desktop">Expenses</Link>
           <Link to="/tax-summary" className="nav-link nav-desktop">Tax Summary</Link>
           <Link to="/tax-settings" className="nav-link nav-desktop">Tax Settings</Link>
           <Link to="/" className="nav-link nav-desktop">Invoices</Link>
@@ -44,6 +45,10 @@ export default function Navbar({ session }) {
         <NavLink to="/" end className="tab">
           <Icon><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><polyline points="14 3 14 8 19 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></Icon>
           <span>Invoices</span>
+        </NavLink>
+        <NavLink to="/expenses" className="tab">
+          <Icon><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><line x1="7" y1="15" x2="11" y2="15"/></Icon>
+          <span>Expenses</span>
         </NavLink>
         <Link to="/invoice/new" className="tab tab-new">
           <span className="tab-new-btn"><Icon><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></Icon></span>

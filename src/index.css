@@ -572,7 +572,7 @@ input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; accent-
   body { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
   .main-content, .container { padding-bottom: 24px; }
   .tabbar {
-    display: grid; grid-template-columns: repeat(4, 1fr); align-items: end;
+    display: grid; grid-template-columns: repeat(5, 1fr); align-items: end;
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 200;
     background: white; border-top: 3px solid transparent; border-image: var(--brand-line) 1;
     box-shadow: 0 -6px 24px rgba(21,52,87,.12);

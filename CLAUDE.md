@@ -40,6 +40,7 @@ re-explore the repo. For any change, open only the file(s) named below.
 | Supabase client | `src/lib/supabase.js` |
 | Partial payments (`invoices.payments`), balance due on PDF / client page / email | `src/lib/payments.js`; payments panel in `InvoiceView.jsx` |
 | Monthly repeat ("Repeat monthly", dashboard "Ready to repeat") and Duplicate (`#/invoice/new?from=<id>`) | `src/lib/recurring.js`, `copyFrom()` in `InvoiceForm.jsx` |
+| Business expenses, receipt photos (private bucket `receipts`), mileage log, year summary and accountant CSV (federal T2125 lines; sole proprietor) | `src/lib/expenses.js` (all the maths, categories, CSV), page `src/components/Expenses.jsx` (route `/expenses`), tables `expenses`, `mileage_trips`, `vehicle_years`; test `node scripts/check_expenses.mjs` |
 | Import a lead into a new invoice (reads the websites' `site_inquiries` and `waitlist_requests` tables from the toolkit repo's migrations; fills client, brand, language and a suggested service line) | `src/components/LeadImport.jsx` + `importLead()` in `InvoiceForm.jsx` |
 
 ## Components (line counts are large; grep the function, do not read whole files)
@@ -67,7 +68,7 @@ RLS: authenticated users only; anon reaches data only through the RPC/view.
 ## Cheap-edit habits
 
 Recipes for the likely edits are in `docs/common-edits.md`. Safety checks: `node scripts/check_money.mjs` (tax, discounts, invoice numbers) and
-`python3 scripts/check_prices.py` (Business rates equal biz.aiwithrobert.com), `node scripts/check_due_and_export.mjs` (due dates, accountant CSV, tax number format), `node scripts/check_payments.mjs` (partial payments, monthly repeat), `node scripts/check_remittances.mjs` (tax collected vs remitted, tax-number printing); the weekly "Checks" workflow runs both.
+`python3 scripts/check_prices.py` (Business rates equal biz.aiwithrobert.com), `node scripts/check_due_and_export.mjs` (due dates, accountant CSV, tax number format), `node scripts/check_payments.mjs` (partial payments, monthly repeat), `node scripts/check_remittances.mjs` (tax collected vs remitted, tax-number printing), `node scripts/check_expenses.mjs` (expenses, vehicle share, credits); the weekly "Checks" workflow runs both.
 
 
 - Wording change on a client document: `src/lib/i18n.js` only (EN + FR together).
@@ -92,4 +93,4 @@ Big files are cut into ~25 KB pieces in `docs/chunks/` (index: `docs/chunks/INDE
 Never ask Robert to hand-edit a file on his iPhone. Give the fix as ONE change file (format and rules:
 https://raw.githubusercontent.com/imetrobert/aiwithrobert-root/main/docs/CHANGE-FILES.md) and tell him to create it in this
 repo as `changes/SHORT-NAME.txt`. The "Apply change file" workflow applies it all-or-nothing, runs this repo's checks
-(`node scripts/check_money.mjs && node scripts/check_due_and_export.mjs && node scripts/check_usual_services.mjs && node scripts/check_payments.mjs && node scripts/check_remittances.mjs`), commits and restarts the build. Copy FIND text from the current file (or its docs/chunks piece), never from memory.
+(`node scripts/check_money.mjs && node scripts/check_due_and_export.mjs && node scripts/check_usual_services.mjs && node scripts/check_payments.mjs && node scripts/check_remittances.mjs && node scripts/check_expenses.mjs`), commits and restarts the build. Copy FIND text from the current file (or its docs/chunks piece), never from memory.
