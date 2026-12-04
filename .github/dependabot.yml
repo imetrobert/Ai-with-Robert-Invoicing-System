@@ -10,15 +10,10 @@ updates:
     groups:
       minor-and-patch:
         update-types: ["minor", "patch"]
-    # React 19 is a major upgrade that needs real testing; stay on React 18 until then.
+    # Major upgrades (React 19, EmailJS 5, ...) can change how the app or the invoice email works and a green
+    # build does not prove email still sends: skip them; only minor and patch updates arrive.
     ignore:
-      - dependency-name: "react"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react-dom"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@types/react"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@types/react-dom"
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: "github-actions"
     directory: "/"
