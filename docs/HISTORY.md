@@ -50,3 +50,4 @@ Goal: after retirement the business should bring in about $1.5K net a month, fil
 - 2026-12-04: Pages deploy tries a second time after 30 s when GitHub cannot see the uploaded site yet ("No artifacts named github-pages", seen twice in the marketplace repo).
 - 2026-12-04: Dependabot now skips every major npm upgrade (a green build cannot prove invoice emails still send after an EmailJS major upgrade). Open pull request #45 (EmailJS 5) should be closed, not merged.
 - 2026-12-05: "Clean merged branches" now also runs by itself every Sunday (same file in every repo) and never deletes restore/* branches; before, it only ran when tapped, so about 30 merged branches had piled up across the repos.
+- 2026-12-05: first live change-file robot run in this repo (test from the final audit): applied, checked and committed by the robot.
