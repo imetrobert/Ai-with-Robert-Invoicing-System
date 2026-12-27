@@ -1,0 +1,2245 @@
+DO NOT UPLOAD YET. First run the database step in Supabase and check its read-back results.
+When both are done, put this file in the repo as changes/business-profiles.txt
+
+@@@ FILE: CLAUDE.md
+@@@ FIND
+- Both brands (Seniors, Business) are billed under the AIWithRobert master corp.
+  Invoice numbers: Seniors `AWR-YYYYMM-001`, Business `AWR-B-YYYYMM-001`.
+@@@ REPLACE
+- Seniors and Business are run by one sole proprietorship (no corporation). Who sends an invoice (names,
+  address, NEQ) is a **business profile** in the database; `brand` is only the look and number series.
+  Invoice numbers: Seniors `AWR-YYYYMM-001`, Business `AWR-B-YYYYMM-001`, Hub `AWR-H-YYYYMM-001`.
+- The repo is public: never type a street address, phone number or NEQ into code, tests or docs.
+@@@ END
+@@@ FIND
+| Brand colours, logo, tagline, number prefix | `src/lib/brands.js` (logos in `public/logos/`) |
+| Client-facing wording EN/FR, fr-CA formatting | `src/lib/i18n.js` |
+@@@ REPLACE
+| Brand colours, logo, tagline, number prefix | `src/lib/brands.js` (logos in `public/logos/`) |
+| Business profiles, NEQ, display names, old-invoice address, frozen sender (read `docs/business-profiles.md`) | page `src/components/Profiles.jsx` (route `/profiles`), rules `src/lib/issuer.js`, data `src/lib/profiles.js`, on-screen header `IssuerHeader.jsx`; test `node scripts/check_profiles.mjs` |
+| Client-facing wording EN/FR, fr-CA formatting | `src/lib/i18n.js` |
+@@@ END
+
+@@@ FILE: SECURITY.md
+@@@ FIND
+not covered here.
+
+@@@ REPLACE
+not covered here.
+
+## Business profiles (2026-12)
+
+`legal_entities`, `business_profiles` and `invoices` are limited to accounts with the `invoicing` app
+(`has_app_access`). Clients receive only the sender fields listed in `docs/business-profiles.md`; private notes
+and filing references are never part of them. Older sections below may describe the earlier invoices policy.
+
+@@@ END
+
+@@@ APPEND: docs/HISTORY.md
+
+## 2026-12-27: business profiles, NEQ, frozen sender
+Added Business profiles (Settings): legal entity (owner, NEQ, address, private notes) shared by profiles (Hub, Seniors, Business), bilingual legal names, default profile, small-supplier enforcement (no tax unless registered), French catalog wording, sender frozen when an invoice leaves Draft, invoices limited to the invoicing app. Street address and phone removed from the code; they are typed in the app. Database step is applied through the Supabase AI assistant before the app; `supabase/schema.sql` does not include it yet. Why and how: `docs/business-profiles.md`.
+@@@ END
+
+@@@ FILE: scripts/check_due_and_export.mjs
+@@@ FIND
+// Checks due dates / overdue and the accountant CSV. Run: node scripts/check_due_and_export.mjs
+import { readFileSync } from 'node:fs'
+@@@ REPLACE
+// The business-profile checks run here too, so the change-file robot and the weekly Checks workflow cover them.
+await import('./check_profiles.mjs')
+
+// Checks due dates / overdue and the accountant CSV. Run: node scripts/check_due_and_export.mjs
+import { readFileSync } from 'node:fs'
+@@@ END
+
+@@@ FILE: src/App.jsx
+@@@ FIND
+import TaxSettings from './components/TaxSettings'
+import TaxRemittances from './components/TaxRemittances'
+@@@ REPLACE
+import TaxSettings from './components/TaxSettings'
+import Profiles from './components/Profiles'
+import TaxRemittances from './components/TaxRemittances'
+@@@ END
+@@@ FIND
+        <Route path="/tax-settings"    element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><TaxSettings session={session} /></AccessGate> : <Navigate to="/login" replace />} />
+        <Route path="/expenses" element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><Expenses session={session} /></AccessGate> : <Navigate to="/login" replace />} />
+@@@ REPLACE
+        <Route path="/tax-settings"    element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><TaxSettings session={session} /></AccessGate> : <Navigate to="/login" replace />} />
+        <Route path="/profiles"        element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><Profiles session={session} /></AccessGate> : <Navigate to="/login" replace />} />
+        <Route path="/expenses" element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><Expenses session={session} /></AccessGate> : <Navigate to="/login" replace />} />
+@@@ END
+
+@@@ FILE: src/components/Dashboard.jsx
+@@@ FIND
+  const [brandView, setBrandView]     = useState(() => {
+    try { const v = localStorage.getItem('dashboardBrandView'); return ['all', ...BRAND_LIST.map(b => b.id)].includes(v) ? v : 'all' } catch { return 'all' }
+  })
+@@@ REPLACE
+  const [brandView, setBrandView]     = useState(() => {
+    try { const v = localStorage.getItem('dashboardBrandView'); return ['all', ...Object.keys(BRANDS)].includes(v) ? v : 'all' } catch { return 'all' }
+  })
+@@@ END
+@@@ FIND
+  const repeatList = brandInvoices.filter(i => dueForRepeat(i, todayET()))
+  const viewStats = summarize(brandInvoices)
+  const totalRevenue = viewStats.collected
+  const outstanding  = viewStats.outstanding
+  const perBrand = BRAND_LIST.map(b => ({ brand: b, ...summarize(invoices.filter(i => brandOf(i).id === b.id)) }))
+
+@@@ REPLACE
+  const repeatList = brandInvoices.filter(i => dueForRepeat(i, todayET()))
+  // The hub gets a tab and a breakdown line once it has an invoice.
+  const shownBrands = invoices.some(i => i.brand === 'hub') ? [...BRAND_LIST, BRANDS.hub] : BRAND_LIST
+  const viewStats = summarize(brandInvoices)
+  const totalRevenue = viewStats.collected
+  const outstanding  = viewStats.outstanding
+  const perBrand = shownBrands.map(b => ({ brand: b, ...summarize(invoices.filter(i => brandOf(i).id === b.id)) }))
+
+@@@ END
+@@@ FIND
+        <div className="brand-switch" role="tablist" aria-label="Business view">
+          {[{ id: 'all', label: 'Both', sub: 'All invoices', count: invoices.length }, ...BRAND_LIST.map(b => ({ id: b.id, label: b.label, sub: b.website, count: invoices.filter(i => brandOf(i).id === b.id).length, brand: b }))].map(t => (
+            <button
+@@@ REPLACE
+        <div className="brand-switch" role="tablist" aria-label="Business view">
+          {[{ id: 'all', label: 'Both', sub: 'All invoices', count: invoices.length }, ...shownBrands.map(b => ({ id: b.id, label: b.label, sub: b.website, count: invoices.filter(i => brandOf(i).id === b.id).length, brand: b }))].map(t => (
+            <button
+@@@ END
+@@@ FIND
+        <div className="brand-hero">
+          {brandView !== 'all' && <img src={BRANDS[brandView].logo} alt="" className="brand-hero-logo" />}
+          <div className="brand-hero-text">
+@@@ REPLACE
+        <div className="brand-hero">
+          {brandView !== 'all' && BRANDS[brandView].logo && <img src={BRANDS[brandView].logo} alt="" className="brand-hero-logo" />}
+          <div className="brand-hero-text">
+@@@ END
+
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+import { LANGS } from '../lib/i18n'
+import { getServices } from '../lib/services'
+import LeadImport, { suggestServiceIds } from './LeadImport'
+import { usualServiceLines } from '../lib/usualServices'
+import { BRAND_LIST, DEFAULT_BRAND, brandOf } from '../lib/brands'
+import { nextMonthly } from '../lib/recurring'
+import { setBrandTheme } from '../lib/brandTheme'
+import { fetchTaxSettings, NO_TAX_SETTINGS, numbersFor, activeFor } from '../lib/taxSettings'
+import { generateInvoiceNumber, calculateTotals, formatCAD, getProvinceTaxLabel, getProvinceTaxRate, CANADIAN_PROVINCES, PAYMENT_TERMS, DEFAULT_TERMS_DAYS, addDays, todayET } from '../lib/invoiceUtils'
+@@@ REPLACE
+import { LANGS } from '../lib/i18n'
+import { getServices, catalogText, localizeLines } from '../lib/services'
+import { fetchProfiles } from '../lib/profiles'
+import { pickProfile, taxStatus } from '../lib/issuer'
+import { taxNumbersProblem } from '../lib/taxNumbers'
+import LeadImport, { suggestServiceIds } from './LeadImport'
+import { usualServiceLines } from '../lib/usualServices'
+import { BRANDS, BRAND_LIST, DEFAULT_BRAND, brandOf } from '../lib/brands'
+import { nextMonthly } from '../lib/recurring'
+import { setBrandTheme } from '../lib/brandTheme'
+import { fetchTaxSettings, NO_TAX_SETTINGS } from '../lib/taxSettings'
+import { generateInvoiceNumber, calculateTotals, formatCAD, getProvinceTaxLabel, getProvinceTaxRate, CANADIAN_PROVINCES, PAYMENT_TERMS, DEFAULT_TERMS_DAYS, addDays, todayET } from '../lib/invoiceUtils'
+@@@ END
+@@@ FIND
+  _id: Math.random().toString(36).slice(2),
+  service_id: brand === 'business' ? 'custom' : '', service_name: '', description: '',
+  quantity: 1, people: 1, rate: 0,
+@@@ REPLACE
+  _id: Math.random().toString(36).slice(2),
+  service_id: brand !== 'seniors' ? 'custom' : '', service_name: '', description: '',
+  quantity: 1, people: 1, rate: 0,
+@@@ END
+@@@ FIND
+  const q = searchParams.get('brand')
+  if (q === 'seniors' || q === 'business') return q
+  try {
+    const saved = localStorage.getItem(BRAND_KEY)
+    if (saved === 'seniors' || saved === 'business') return saved
+  } catch (_) { /* storage unavailable */ }
+@@@ REPLACE
+  const q = searchParams.get('brand')
+  if (BRANDS[q]) return q
+  try {
+    const saved = localStorage.getItem(BRAND_KEY)
+    if (BRANDS[saved]) return saved
+  } catch (_) { /* storage unavailable */ }
+@@@ END
+@@@ FIND
+  const [taxSettings, setTaxSettings] = useState(NO_TAX_SETTINGS)
+  const [showNumbers, setShowNumbers] = useState(true)
+@@@ REPLACE
+  const [taxSettings, setTaxSettings] = useState(NO_TAX_SETTINGS)
+  const [taxLoaded, setTaxLoaded] = useState(false)
+  const [book, setBook] = useState(null)              // business profiles; null while loading
+  const [choiceId, setChoiceId] = useState(null)      // the profile picked by hand, or the one saved on the invoice
+  const [locked, setLocked] = useState(false)         // an issued invoice keeps its sender, language and numbers
+  const brandTouched = useRef(false)
+  const wantedBrand = useRef(brand)
+  const [showNumbers, setShowNumbers] = useState(true)
+@@@ END
+@@@ FIND
+      setTaxSettings(s)
+      if (!id && !searchParams.get('from')) setShowNumbers(s.show)
+    })
+@@@ REPLACE
+      setTaxSettings(s)
+      setTaxLoaded(!s.failed)
+      if (s.failed) setError('Could not load the tax settings. Reload the page before saving.')
+      if (!id && !searchParams.get('from')) setShowNumbers(s.show)
+    })
+    fetchProfiles().then(b => {
+      setBook(b)
+      if (b.error) setError('Could not load business profiles (' + b.error + '). Reload the page before saving.')
+    })
+@@@ END
+@@@ FIND
+  }, [id])
+
+@@@ REPLACE
+  }, [id])
+
+  // Who this invoice is from. New invoices follow the business chosen (its default profile); a saved invoice
+  // keeps what it has until another profile is picked by hand. null = no profile (the look used before profiles).
+  const profiles = book?.profiles || []
+  const chosen = profiles.find(p => p.id === choiceId && p.brand === brand && (p.active || isEditing))
+  const profile = chosen || (isEditing ? null : pickProfile(profiles, brand))
+  const entity = (book?.entities || []).find(e => (profile ? e.id === profile.entity_id : e.is_primary))
+  const tax = taxStatus({ entity, taxSettings, brandId: brand })
+  const taxOnByDefault = !!(tax.registered && tax.nums.gst && !taxNumbersProblem(tax.nums))
+  const taxMustBeOff = !locked && !tax.registered   // small supplier: GST/QST is neither charged nor shown
+
+  // A new invoice starts on the default profile, unless the address bar asked for a business.
+  useEffect(() => {
+    if (isEditing || !book || brandTouched.current) return
+    if (['brand', 'from', 'lead_name', 'lead_email', 'quote'].some(k => searchParams.get(k))) return
+    const def = pickProfile(book.profiles)
+    if (def) changeBrand(def.brand, false)
+  }, [book])
+
+  // The hub exists only as a profile: a remembered or typed "hub" falls back when none is active.
+  useEffect(() => {
+    if (!isEditing && book && brand === 'hub' && !pickProfile(book.profiles, 'hub')) changeBrand('seniors', false)
+  }, [book, brand])
+
+@@@ END
+@@@ FIND
+    if (!isEditing && !searchParams.get('from')) setGstEnabled(activeFor(taxSettings, brand))
+  }, [taxSettings, brand])
+@@@ REPLACE
+    if (!isEditing && !searchParams.get('from')) setGstEnabled(taxOnByDefault)
+  }, [taxOnByDefault, brand])
+@@@ END
+@@@ FIND
+  async function generateNumber(forBrand) {
+    const { data } = await supabase.from('invoices').select('invoice_number')
+    setInvoiceNumber(generateInvoiceNumber((data || []).map(r => r.invoice_number), forBrand))
+  }
+
+  function changeBrand(next) {
+    if (isEditing || next === brand) return
+    setBrand(next)
+    try { localStorage.setItem(BRAND_KEY, next) } catch (_) { /* storage unavailable */ }
+    // Nothing entered yet -> start the new brand with a clean first line.
+    if (lineItems.every(l => !l.service_name)) setLineItems([EMPTY_LINE(next)])
+    else if (next === 'business') {
+      setLineItems(prev => prev.map(l => (l.service_name || l.service_id ? l : { ...l, service_id: 'custom' })))
+@@@ REPLACE
+  async function generateNumber(forBrand) {
+    wantedBrand.current = forBrand
+    const { data } = await supabase.from('invoices').select('invoice_number')
+    if (wantedBrand.current !== forBrand) return   // the business changed while loading
+    setInvoiceNumber(generateInvoiceNumber((data || []).map(r => r.invoice_number), forBrand))
+  }
+
+  // Language is switched in one place so catalog wording follows it; hand-typed text never changes.
+  function chooseLanguage(next) {
+    if (locked) return
+    setLanguage(next)
+    setLineItems(prev => localizeLines(prev, next))
+  }
+
+  function chooseProfile(p, brandId) {
+    brandTouched.current = true
+    setChoiceId(p?.id || null)
+    changeBrand(brandId)
+  }
+
+  function changeBrand(next, remember = true) {
+    if (isEditing || next === brand) return
+    setBrand(next)
+    if (remember) { try { localStorage.setItem(BRAND_KEY, next) } catch (_) { /* storage unavailable */ } }
+    // Nothing entered yet -> start the new brand with a clean first line.
+    if (lineItems.every(l => !l.service_name)) setLineItems([EMPTY_LINE(next)])
+    else if (next !== 'seniors') {
+      setLineItems(prev => prev.map(l => (l.service_name || l.service_id ? l : { ...l, service_id: 'custom' })))
+@@@ END
+@@@ FIND
+    setBrand(brandOf(data).id)
+    setStoredNumbers({ gst: data.gst_number || '', qst: data.qst_number || '' })
+@@@ REPLACE
+    setBrand(brandOf(data).id)
+    setChoiceId(data.profile_id || null)
+    setLocked(!!(data.issuer_locked || data.emailed_at || (data.status && data.status !== 'draft')))
+    setStoredNumbers({ gst: data.gst_number || '', qst: data.qst_number || '' })
+@@@ END
+@@@ FIND
+    leadApplied.current = true
+    setBrand(brandOf(data).id)
+    setLanguage(data.language === 'fr' ? 'fr' : 'en')
+@@@ REPLACE
+    leadApplied.current = true
+    brandTouched.current = true
+    setBrand(brandOf(data).id)
+    setChoiceId(data.profile_id || null)
+    setLanguage(data.language === 'fr' ? 'fr' : 'en')
+@@@ END
+@@@ FIND
+    if (quoted) applyQuoteDiscount()
+    const matches = rows.filter(r => (em && String(r.client_email || '').toLowerCase() === em) || (!em && r.client_name === name))
+@@@ REPLACE
+    if (quoted) applyQuoteDiscount()
+    const inLang = () => setLineItems(prev => localizeLines(prev, lead.language))
+    const matches = rows.filter(r => (em && String(r.client_email || '').toLowerCase() === em) || (!em && r.client_name === name))
+@@@ END
+@@@ FIND
+      else prefillUsualServices(matches)
+      const c = matches[0]
+@@@ REPLACE
+      else prefillUsualServices(matches)
+      inLang()
+      const c = matches[0]
+@@@ END
+@@@ FIND
+    importLead(lead)
+    if (quoted) setLineItems(quoted)
+  }
+@@@ REPLACE
+    importLead(lead)
+    if (quoted) { setLineItems(quoted); inLang() }
+  }
+@@@ END
+@@@ FIND
+    const target = l.site === 'seniors' ? 'seniors' : 'business'
+    if (target !== brand) changeBrand(target)
+@@@ REPLACE
+    const target = l.site === 'seniors' ? 'seniors' : 'business'
+    const lang = l.language === 'fr' ? 'fr' : 'en'
+    brandTouched.current = true
+    if (target !== brand) changeBrand(target)
+@@@ END
+@@@ FIND
+    setClientEmail(l.email || '')
+    setLanguage(l.language === 'fr' ? 'fr' : 'en')
+    const ids = suggestServiceIds(l, target)
+@@@ REPLACE
+    setClientEmail(l.email || '')
+    chooseLanguage(lang)
+    const ids = suggestServiceIds(l, target)
+@@@ END
+@@@ FIND
+        const svc = catalog.find(c => c.id === sid)
+        return { ...EMPTY_LINE(target), service_id: sid, service_name: svc?.name || '', description: svc?.description || '', rate: svc?.rate || 0 }
+      }))
+@@@ REPLACE
+        const svc = catalog.find(c => c.id === sid)
+        return { ...EMPTY_LINE(target), service_id: sid, ...(svc ? catalogText(svc, lang) : {}), rate: svc?.rate || 0 }
+      }))
+@@@ END
+@@@ FIND
+    if (!isEditing && c.language) setLanguage(c.language === 'fr' ? 'fr' : 'en')
+    if (brand === 'business' && c.client_company) setClientCompany(c.client_company)
+@@@ REPLACE
+    if (!isEditing && c.language) chooseLanguage(c.language === 'fr' ? 'fr' : 'en')
+    if (brand !== 'seniors' && c.client_company) setClientCompany(c.client_company)
+@@@ END
+@@@ FIND
+    prefillUsualServices(allClients.filter(r => r.client_company === company))
+    if (!isEditing && c.language) setLanguage(c.language === 'fr' ? 'fr' : 'en')
+    if (c.client_name)    setClientName(c.client_name)
+@@@ REPLACE
+    prefillUsualServices(allClients.filter(r => r.client_company === company))
+    if (!isEditing && c.language) chooseLanguage(c.language === 'fr' ? 'fr' : 'en')
+    if (c.client_name)    setClientName(c.client_name)
+@@@ END
+@@@ FIND
+      // Business "Custom": keep whatever has been typed, just mark it open-ended.
+      if (!svc && brand === 'business') return { ...item, service_id: 'custom' }
+      return {
+        ...item, service_id: serviceId,
+        service_name: svc?.name || '', description: svc?.description || '',
+        rate: svc?.rate || 0, quantity: 1, people: 1,
+@@@ REPLACE
+      // Business "Custom": keep whatever has been typed, just mark it open-ended.
+      if (!svc && brand !== 'seniors') return { ...item, service_id: 'custom' }
+      return {
+        ...item, service_id: serviceId,
+        ...(svc ? catalogText(svc, language) : { service_name: '', description: '' }),
+        rate: svc?.rate || 0, quantity: 1, people: 1,
+@@@ END
+@@@ FIND
+
+  const totals = calculateTotals(lineItems, discountType, parseFloat(discountValue) || 0, gstEnabled, province)
+  const taxLabel = getProvinceTaxLabel(province)
+  const taxRate = getProvinceTaxRate(province)
+
+@@@ REPLACE
+
+  const chargeTax = gstEnabled && !taxMustBeOff
+  const totals = calculateTotals(lineItems, discountType, parseFloat(discountValue) || 0, chargeTax, province)
+  const taxLabel = getProvinceTaxLabel(province)
+  const taxRate = getProvinceTaxRate(province)
+
+  // Buttons under "Issued by": active profiles, plus the plain business where none is set up yet.
+  // A saved invoice only offers senders that keep its number series.
+  const activeProfiles = profiles.filter(p => p.active || p.id === profile?.id)
+  let senderOptions = [
+    ...activeProfiles.map(p => ({ profile: p, brand: p.brand })),
+    ...BRAND_LIST.filter(b => !activeProfiles.some(p => p.brand === b.id)).map(b => ({ profile: null, brand: b.id })),
+  ]
+  if (isEditing) {
+    senderOptions = activeProfiles.filter(p => p.brand === brand).map(p => ({ profile: p, brand }))
+    if (!profile || !senderOptions.length) senderOptions.unshift({ profile: null, brand })
+  }
+
+@@@ END
+@@@ FIND
+    e.preventDefault()
+    if (!clientName.trim()) { setError('Client name is required.'); return }
+@@@ REPLACE
+    e.preventDefault()
+    if (!book || book.error || !taxLoaded) { setError('Business profiles or tax settings are not loaded yet. Reload the page and try again.'); return }
+    if (!clientName.trim()) { setError('Client name is required.'); return }
+@@@ END
+@@@ FIND
+      invoice_number: invoiceNumber, brand, language, client_name: clientName.trim(),
+      client_company: brand === 'business' ? (clientCompany.trim() || null) : null,
+      client_email: clientEmail.trim() || null, province: province || null,
+@@@ REPLACE
+      invoice_number: invoiceNumber, brand, language, client_name: clientName.trim(),
+      client_company: brand !== 'seniors' ? (clientCompany.trim() || null) : null,
+      client_email: clientEmail.trim() || null, province: province || null,
+@@@ END
+@@@ FIND
+      discount_value: discountType !== 'none' ? parseFloat(discountValue) || 0 : 0,
+      discount_amount: totals.discountAmount, gst_enabled: gstEnabled,
+      gst_amount: totals.gstAmount, subtotal: totals.subtotal,
+@@@ REPLACE
+      discount_value: discountType !== 'none' ? parseFloat(discountValue) || 0 : 0,
+      discount_amount: totals.discountAmount, gst_enabled: chargeTax,
+      gst_amount: totals.gstAmount, subtotal: totals.subtotal,
+@@@ END
+@@@ FIND
+    // Keep a copy of the registration numbers on invoices that charge tax (older invoices keep the ones they had).
+    // Only added when there is something to save, so invoices without tax never touch these columns.
+    if (gstEnabled) {
+      const mine = activeFor(taxSettings, brand) ? numbersFor(taxSettings, brand) : { gst: '', qst: '' }
+      const g = storedNumbers.gst || mine.gst
+      const q = storedNumbers.qst || mine.qst
+      if (g) payload.gst_number = g
+      if (q) payload.qst_number = q
+      if (g || q) payload.show_tax_numbers = showNumbers
+@@@ REPLACE
+    if (book.available && !locked) payload.profile_id = profile?.id || null
+    // Keep a copy of the registration numbers on invoices that charge tax. An issued invoice keeps the ones it
+    // had; a draft or new one takes the sender's current numbers (never another legal entity's).
+    if (chargeTax) {
+      const mine = taxOnByDefault ? tax.nums : { gst: '', qst: '' }
+      if (locked) {
+        if (storedNumbers.gst || storedNumbers.qst) payload.show_tax_numbers = showNumbers
+      } else {
+        if (mine.gst || storedNumbers.gst) payload.gst_number = mine.gst || null
+        if (mine.qst || storedNumbers.qst) payload.qst_number = mine.qst || null
+        if (mine.gst || mine.qst) payload.show_tax_numbers = showNumbers
+      }
+@@@ END
+@@@ FIND
+                <label className="form-label">Brand</label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {BRAND_LIST.map(b => {
+                    const active = b.id === brand
+@@@ REPLACE
+                <label className="form-label">Issued by</label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {senderOptions.map(o => {
+                    const b = BRANDS[o.brand]
+                    const active = o.brand === brand && (o.profile?.id || null) === (profile?.id || null)
+@@@ END
+@@@ FIND
+                        key={b.id} type="button"
+                        onClick={() => changeBrand(b.id)}
+                        disabled={isEditing && !active}
+@@@ REPLACE
+                        key={o.profile?.id || o.brand} type="button"
+                        onClick={() => (isEditing ? setChoiceId(o.profile?.id || null) : chooseProfile(o.profile, o.brand))}
+                        disabled={locked && !active}
+@@@ END
+@@@ FIND
+                          flex: 1, padding: '10px 8px', borderRadius: 8, fontSize: 14, fontWeight: 700,
+                          cursor: isEditing ? 'default' : 'pointer',
+@@@ REPLACE
+                          flex: '1 1 130px', padding: '10px 8px', borderRadius: 8, fontSize: 14, fontWeight: 700,
+                          cursor: locked ? 'default' : 'pointer',
+@@@ END
+@@@ FIND
+                          color: active ? b.accentText : 'var(--muted)',
+                          opacity: isEditing && !active ? 0.45 : 1,
+                        }}
+                      >
+                        {b.label}
+                      </button>
+@@@ REPLACE
+                          color: active ? b.accentText : 'var(--muted)',
+                          opacity: locked && !active ? 0.45 : 1,
+                        }}
+                      >
+                        {o.profile ? o.profile.label : isEditing ? `${b.label} (no profile)` : b.label}
+                      </button>
+@@@ END
+@@@ FIND
+                </div>
+                {isEditing && <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>The brand can't change on a saved invoice (it sets the invoice number).</div>}
+              </div>
+@@@ REPLACE
+                </div>
+                {isEditing && <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>{locked
+                  ? 'This invoice has been issued, so its sender and language stay as they were.'
+                  : 'The number series cannot change on a saved invoice. You can pick another profile of the same kind.'}</div>}
+              </div>
+@@@ END
+@@@ FIND
+                        key={l.id} type="button"
+                        onClick={() => setLanguage(l.id)}
+                        aria-pressed={active}
+@@@ REPLACE
+                        key={l.id} type="button"
+                        onClick={() => chooseLanguage(l.id)}
+                        disabled={locked && !active}
+                        aria-pressed={active}
+@@@ END
+@@@ FIND
+
+              {brand === 'business' && (
+                <AutocompleteField
+@@@ REPLACE
+
+              {brand !== 'seniors' && (
+                <AutocompleteField
+@@@ END
+@@@ FIND
+              <AutocompleteField
+                label={brand === 'business' ? 'Contact Name' : 'Client Name'}
+                required
+@@@ REPLACE
+              <AutocompleteField
+                label={brand !== 'seniors' ? 'Contact Name' : 'Client Name'}
+                required
+@@@ END
+@@@ FIND
+                    {/* Seniors always shows the price-list picker. Business shows it only once a catalog exists. */}
+                    {(brand !== 'business' || getServices(brand).length > 0) && (
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label">{brand === 'business' ? 'Quick add' : 'Service'}</label>
+                        <select className="form-control" value={item.service_id} onChange={e => handleServiceSelect(idx, e.target.value)}>
+                          <option value="">{brand === 'business' ? '— Custom (type below) —' : '— Select a service —'}</option>
+                          {getServices(brand).map(s => (
+@@@ REPLACE
+                    {/* Seniors always shows the price-list picker. Business shows it only once a catalog exists. */}
+                    {(brand === 'seniors' || getServices(brand).length > 0) && (
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label">{brand !== 'seniors' ? 'Quick add' : 'Service'}</label>
+                        <select className="form-control" value={item.service_id} onChange={e => handleServiceSelect(idx, e.target.value)}>
+                          <option value="">{brand !== 'seniors' ? '— Custom (type below) —' : '— Select a service —'}</option>
+                          {getServices(brand).map(s => (
+@@@ END
+@@@ FIND
+
+                    {(item.service_id === 'custom' || brand === 'business') && (
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label">{brand === 'business' ? 'Service' : 'Custom Name'}</label>
+                        <input className="form-control" value={item.service_name} onChange={e => updateLine(idx, 'service_name', e.target.value)} placeholder={brand === 'business' ? 'e.g. AI Opportunity Assessment' : 'e.g. ChatGPT Setup'} />
+@@@ REPLACE
+
+                    {(item.service_id === 'custom' || brand !== 'seniors') && (
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label">{brand !== 'seniors' ? 'Service' : 'Custom Name'}</label>
+                        <input className="form-control" value={item.service_name} onChange={e => updateLine(idx, 'service_name', e.target.value)} placeholder={brand !== 'seniors' ? 'e.g. AI Opportunity Assessment' : 'e.g. ChatGPT Setup'} />
+@@@ END
+@@@ FIND
+                        <>
+                          <NumInput label="Qty / Hrs" value={item.quantity} min={brand === 'business' ? '0.25' : '0.5'} step={brand === 'business' ? '0.25' : '0.5'} style={{ width: 80 }}
+                            onChange={e => updateLine(idx, 'quantity', e.target.value === '' ? '' : parseFloat(e.target.value))} />
+@@@ REPLACE
+                        <>
+                          <NumInput label="Qty / Hrs" value={item.quantity} min={brand !== 'seniors' ? '0.25' : '0.5'} step={brand !== 'seniors' ? '0.25' : '0.5'} style={{ width: 80 }}
+                            onChange={e => updateLine(idx, 'quantity', e.target.value === '' ? '' : parseFloat(e.target.value))} />
+@@@ END
+@@@ FIND
+                <label className="toggle">
+                  <input type="checkbox" checked={gstEnabled} onChange={e => setGstEnabled(e.target.checked)} />
+                  <span className="toggle-slider" />
+                </label>
+                <span><strong>Include {taxLabel}{province ? ` (${taxRate}%)` : ''}</strong>{!province && ' — Select province first'}</span>
+              </div>
+              {gstEnabled && (storedNumbers.gst || activeFor(taxSettings, brand)) && (
+                <div className="toggle-row" style={{ marginTop: 10, marginBottom: 0 }}>
+@@@ REPLACE
+                <label className="toggle">
+                  <input type="checkbox" checked={chargeTax} disabled={taxMustBeOff} onChange={e => setGstEnabled(e.target.checked)} />
+                  <span className="toggle-slider" />
+                </label>
+                <span><strong>Include {taxLabel}{province ? ` (${taxRate}%)` : ''}</strong>{!province && ' — Select province first'}{taxMustBeOff && <div style={{ fontSize: 13, color: 'var(--muted)' }}>Off: this sender is a small supplier (not registered). Change that in Settings when you register.</div>}</span>
+              </div>
+              {chargeTax && (storedNumbers.gst || taxOnByDefault) && (
+                <div className="toggle-row" style={{ marginTop: 10, marginBottom: 0 }}>
+@@@ END
+@@@ FIND
+                )}
+                {gstEnabled && (
+                  <div className="form-totals-row"><span>{taxLabel} ({taxRate}%)</span><span>{formatCAD(totals.gstAmount)}</span></div>
+@@@ REPLACE
+                )}
+                {chargeTax && (
+                  <div className="form-totals-row"><span>{taxLabel} ({taxRate}%)</span><span>{formatCAD(totals.gstAmount)}</span></div>
+@@@ END
+@@@ FIND
+
+          <button type="submit" className="btn btn-primary" style={{ width: '100%', fontSize: 16, padding: '14px' }} disabled={saving}>
+            {saving ? 'Saving…' : isEditing ? 'Update Invoice' : 'Create Invoice'}
+@@@ REPLACE
+
+          <button type="submit" className="btn btn-primary" style={{ width: '100%', fontSize: 16, padding: '14px' }} disabled={saving || !book || !taxLoaded}>
+            {saving ? 'Saving…' : isEditing ? 'Update Invoice' : 'Create Invoice'}
+@@@ END
+
+@@@ FILE: src/components/InvoicePublic.jsx
+@@@ FIND
+import { brandOf, brandCssVars, CONTACT } from '../lib/brands'
+import { taxNumberText, invoiceTaxNumbers } from '../lib/taxNumbers'
+@@@ REPLACE
+import { brandOf, brandCssVars, CONTACT } from '../lib/brands'
+import { issuerView } from '../lib/issuer'
+import IssuerHeader from './IssuerHeader'
+import { taxNumberText, invoiceTaxNumbers } from '../lib/taxNumbers'
+@@@ END
+@@@ FIND
+  const brand = brandOf(invoice)
+
+@@@ REPLACE
+  const brand = brandOf(invoice)
+  const who = issuerView(invoice.issuer, brand, lang, CONTACT.email)
+
+@@@ END
+@@@ FIND
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <img src={brand.logo} alt={brand.name} style={{ height: 32, width: 32, background: 'white', borderRadius: 6, padding: 2, objectFit: 'contain' }} onError={e => e.target.style.display='none'} />
+          <div style={{ color: 'white' }}>
+            <div style={{ fontFamily: "'Playfair Display', serif", fontSize: 15, fontWeight: 600 }}>{brand.name}</div>
+            <div style={{ fontSize: 10, opacity: .7 }}>{lang === 'fr' ? brand.taglineFr : brand.tagline}</div>
+@@@ REPLACE
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {brand.logo && <img src={brand.logo} alt={who.name} style={{ height: 32, width: 32, background: 'white', borderRadius: 6, padding: 2, objectFit: 'contain' }} onError={e => e.target.style.display='none'} />}
+          <div style={{ color: 'white' }}>
+            <div style={{ fontFamily: "'Playfair Display', serif", fontSize: 15, fontWeight: 600 }}>{who.name}</div>
+            <div style={{ fontSize: 10, opacity: .7 }}>{who.tagline}</div>
+@@@ END
+@@@ FIND
+          {/* Brand header */}
+          <div style={{ background: brand.navy, borderBottom: `4px solid ${brand.accent}`, padding: '20px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <img src={brand.logo} alt="" style={{ height: 44, width: 44, background: 'white', borderRadius: 8, padding: 3, objectFit: 'contain' }} onError={e => e.target.style.display='none'} />
+              <div style={{ color: 'white' }}>
+                <div style={{ fontFamily: "'Playfair Display', serif", fontSize: 18, fontWeight: 700 }}>{brand.name}</div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: brand.accent, marginTop: 1, marginBottom: 3 }}>{L(`for_${brand.id}`)}</div>
+                <div style={{ fontSize: 11, opacity: .7 }}>{CONTACT.email} · {CONTACT.phone}</div>
+                <div style={{ fontSize: 11, opacity: .7 }}>{brand.website}</div>
+              </div>
+            </div>
+            <div style={{ textAlign: 'right', color: 'white' }}>
+              <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: 1 }}>{L('invoice')}</div>
+              <div style={{ fontFamily: 'monospace', fontSize: 12, opacity: .8 }}>{invoice.invoice_number}</div>
+            </div>
+          </div>
+@@@ REPLACE
+          <IssuerHeader brand={brand} who={who} heading={L('invoice')} number={invoice.invoice_number} />
+@@@ END
+@@@ FIND
+          <div style={{ background: brand.accent, color: brand.navy, fontWeight: 600, textAlign: 'center', padding: '12px 20px', fontSize: 11 }}>
+            {L('thanks')} —{' '}
+            {invoice.gst_enabled ? L('taxAt', { label: taxLabel, rate: fmtPct(taxRate, lang) }) : L('taxNA')}
+            {taxNumberText(lang, invoiceTaxNumbers(invoice)) && <div style={{ marginTop: 4, fontWeight: 500 }}>{taxNumberText(lang, invoiceTaxNumbers(invoice))}</div>}
+          </div>
+@@@ REPLACE
+          <div style={{ background: brand.accent, color: brand.navy, fontWeight: 600, textAlign: 'center', padding: '12px 20px', fontSize: 11 }}>
+            {who.legacy ? L('thanks') : L('thanksName', { name: who.name })} —{' '}
+            {invoice.gst_enabled ? L('taxAt', { label: taxLabel, rate: fmtPct(taxRate, lang) }) : L('taxNA')}
+            {taxNumberText(lang, invoiceTaxNumbers(invoice)) && <div style={{ marginTop: 4, fontWeight: 500 }}>{taxNumberText(lang, invoiceTaxNumbers(invoice))}</div>}
+            {!who.legacy && [[who.name, who.website, who.email, who.phone].filter(Boolean).join(' · '), who.address, who.neq, who.footerNote].filter(Boolean).map((line, i) => (
+              <div key={i} style={{ marginTop: 4, fontWeight: 500, overflowWrap: 'anywhere' }}>{line}</div>
+            ))}
+          </div>
+@@@ END
+@@@ FIND
+        <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--muted)', fontSize: 13 }}>
+          {L('questions')} <a href={`mailto:${CONTACT.email}`} style={{ color: "var(--blue)" }}>{CONTACT.email}</a>
+        </div>
+@@@ REPLACE
+        <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--muted)', fontSize: 13 }}>
+          {L('questions')} <a href={`mailto:${who.email}`} style={{ color: "var(--blue)" }}>{who.email}</a>
+        </div>
+@@@ END
+
+@@@ FILE: src/components/InvoiceView.jsx
+@@@ FIND
+import { brandOf, brandCssVars, CONTACT } from '../lib/brands'
+import { setBrandTheme } from '../lib/brandTheme'
+import { t, langOf } from '../lib/i18n'
+import { formatCAD, formatDate, formatDateShort, STATUS_COLORS, daysOverdue, getProvinceTaxLabel, getProvinceTaxRate, utcToETDateStr, todayET } from '../lib/invoiceUtils'
+@@@ REPLACE
+import { brandOf, brandCssVars, CONTACT } from '../lib/brands'
+import { issuerView, taxStatus, neqPending, LEGACY_ISSUER } from '../lib/issuer'
+import { fetchIssuer, fetchProfiles } from '../lib/profiles'
+import { fetchTaxSettings } from '../lib/taxSettings'
+import { taxNumberText, invoiceTaxNumbers } from '../lib/taxNumbers'
+import IssuerHeader from './IssuerHeader'
+import { setBrandTheme } from '../lib/brandTheme'
+import { t, langOf, fmtPct } from '../lib/i18n'
+import { formatCAD, formatDate, formatDateShort, STATUS_COLORS, daysOverdue, getProvinceTaxLabel, getProvinceTaxRate, utcToETDateStr, todayET } from '../lib/invoiceUtils'
+@@@ END
+@@@ FIND
+  const [payMsg, setPayMsg] = useState(null)
+
+@@@ REPLACE
+  const [payMsg, setPayMsg] = useState(null)
+  const [issuer, setIssuer] = useState(LEGACY_ISSUER)
+  const [issuerError, setIssuerError] = useState('')
+  const [notices, setNotices] = useState({ neq: false, smallSupplier: false })
+
+@@@ END
+@@@ FIND
+    setBrandTheme(brandOf(data).id)
+    setLoading(false)
+  }
+
+  async function handlePDF() {
+    setPdfLoading(true)
+    try { await generateInvoicePDF(invoice) }
+    catch (e) { alert('PDF failed: ' + e.message) }
+@@@ REPLACE
+    setBrandTheme(brandOf(data).id)
+    try { setIssuer(await fetchIssuer(data.id)) }
+    catch (e) { setIssuerError(e.message) }
+    const [book, tax] = await Promise.all([fetchProfiles(), fetchTaxSettings()])
+    if (book.available) {
+      const profile = book.profiles.find(p => p.id === data.profile_id)
+      const entity = book.entities.find(e => profile ? e.id === profile.entity_id : e.is_primary)
+      const draft = data.status === 'draft' && !data.emailed_at && !data.issuer_locked
+      setNotices({
+        neq: !!entity && neqPending(entity),
+        smallSupplier: draft && !!data.gst_enabled && !taxStatus({ entity, taxSettings: tax, brandId: brandOf(data).id }).registered,
+      })
+    }
+    setLoading(false)
+  }
+
+  // A draft that charges tax while its sender is not registered must be fixed before it goes anywhere.
+  const taxBlocked = () => {
+    if (!notices.smallSupplier || !invoice.gst_enabled) return false
+    setEmailMsg({ type: 'error', text: 'This draft charges GST/QST but you are not registered. Edit it and save once to remove the tax.' })
+    return true
+  }
+
+  async function handlePDF() {
+    if (taxBlocked()) return
+    setPdfLoading(true)
+    try { await generateInvoicePDF(invoice, await fetchIssuer(invoice.id)) }
+    catch (e) { alert('PDF failed: ' + e.message) }
+@@@ END
+@@@ FIND
+      setEmailMsg({ type: 'error', text: 'No client email on this invoice. Edit it to add one.' })
+      return
+    }
+    setEmailLoading(true); setEmailMsg(null)
+    try {
+      await sendInvoiceEmail(invoice)
+      logEmailSend(invoice)
+@@@ REPLACE
+      setEmailMsg({ type: 'error', text: 'No client email on this invoice. Edit it to add one.' })
+      return
+    }
+    if (taxBlocked()) return
+    setEmailLoading(true); setEmailMsg(null)
+    try {
+      await sendInvoiceEmail(invoice, { issuer: await fetchIssuer(invoice.id) })
+      logEmailSend(invoice)
+@@@ END
+@@@ FIND
+    try {
+      await sendInvoiceEmail(invoice, { reminder: true })
+      logEmailSend(invoice)
+@@@ REPLACE
+    try {
+      await sendInvoiceEmail(invoice, { reminder: true, issuer: await fetchIssuer(invoice.id) })
+      logEmailSend(invoice)
+@@@ END
+@@@ FIND
+  async function handleStatusChange(newStatus) {
+    setStatusSaving(true)
+    await supabase.from('invoices').update({ status: newStatus }).eq('id', id)
+    setInvoice(prev => ({ ...prev, status: newStatus }))
+@@@ REPLACE
+  async function handleStatusChange(newStatus) {
+    if (newStatus !== 'draft' && taxBlocked()) return
+    setStatusSaving(true)
+    const { error } = await supabase.from('invoices').update({ status: newStatus }).eq('id', id)
+    if (error) { setEmailMsg({ type: 'error', text: error.message }); setStatusSaving(false); return }
+    setInvoice(prev => ({ ...prev, status: newStatus }))
+@@@ END
+@@@ FIND
+  const late = daysOverdue(invoice)
+
+@@@ REPLACE
+  const late = daysOverdue(invoice)
+  // The document card reads like the client's copy, in the invoice's language. Buttons and tools stay English.
+  const lang = langOf(invoice)
+  const L = (k, v) => t(lang, k, v)
+  const money = v => formatCAD(v, lang)
+  const who = issuerView(issuer, brand, lang, CONTACT.email)
+  const docTaxLabel = getProvinceTaxLabel(invoice.province, lang)
+  const taxNos = taxNumberText(lang, invoiceTaxNumbers(invoice))
+
+@@@ END
+@@@ FIND
+
+        <div className="card" style={brandCssVars(brand)}>
+          <div style={{ background: brand.navy, borderBottom: `4px solid ${brand.accent}`, padding: '20px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <img src={brand.logo} alt="" style={{ height: 42, width: 42, background: 'white', borderRadius: 8, padding: 3, objectFit: 'contain' }} onError={e => e.target.style.display='none'} />
+              <div style={{ color: 'white' }}>
+                <div style={{ fontFamily: "'Playfair Display', serif", fontSize: 17, fontWeight: 700 }}>{brand.name}</div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: brand.accent, marginTop: 1, marginBottom: 3 }}>{t(langOf(invoice), `for_${brand.id}`)}</div>
+                <div style={{ fontSize: 13, opacity: .7 }}>{CONTACT.email} · {brand.website}</div>
+              </div>
+            </div>
+            <div style={{ textAlign: 'right', color: 'white' }}>
+              <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: 2 }}>INVOICE</div>
+              <div style={{ fontFamily: 'monospace', fontSize: 13, opacity: .8 }}>{invoice.invoice_number}</div>
+            </div>
+          </div>
+@@@ REPLACE
+
+        {issuerError && <div className="alert alert-error">{issuerError}</div>}
+        {notices.neq && <div className="alert" style={{ background: '#fef9c3', color: '#854d0e' }}>NEQ pending: only you see this. Nothing is printed for it until you enter the number in Business profiles.</div>}
+        {notices.smallSupplier && invoice.gst_enabled && <div className="alert alert-error">This draft charges GST/QST but you are not registered. Edit it and save once to remove the tax.</div>}
+
+        <div className="card" style={brandCssVars(brand)}>
+          <IssuerHeader brand={brand} who={who} heading={L('invoice')} number={invoice.invoice_number} />
+@@@ END
+@@@ FIND
+              <div>
+                <div style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 4 }}>Bill To</div>
+                <div style={{ fontSize: 16, fontWeight: 700 }}>{invoice.client_company || invoice.client_name}</div>
+                {invoice.client_company && invoice.client_name && <div style={{ color: 'var(--muted)', fontSize: 14 }}>Attn: {invoice.client_name}</div>}
+                {invoice.client_email && <div style={{ color: 'var(--muted)', fontSize: 14 }}>{invoice.client_email}</div>}
+@@@ REPLACE
+              <div>
+                <div style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 4 }}>{L('billTo')}</div>
+                <div style={{ fontSize: 16, fontWeight: 700 }}>{invoice.client_company || invoice.client_name}</div>
+                {invoice.client_company && invoice.client_name && <div style={{ color: 'var(--muted)', fontSize: 14 }}>{L('attn')} {invoice.client_name}</div>}
+                {invoice.client_email && <div style={{ color: 'var(--muted)', fontSize: 14 }}>{invoice.client_email}</div>}
+@@@ END
+@@@ FIND
+                <MetaRow label="Service Date" value={formatDate(invoice.service_date)} />
+                <MetaRow label="Issued" value={formatDate(utcToETDateStr(invoice.created_at))} />
+                {invoice.due_date && <MetaRow label="Due" value={formatDate(invoice.due_date)} />}
+@@@ REPLACE
+                <MetaRow label={L('dateOfService')} value={formatDate(invoice.service_date, lang)} />
+                <MetaRow label={L('dateIssued')} value={formatDate(utcToETDateStr(invoice.created_at), lang)} />
+                {invoice.due_date && <MetaRow label={L('dueDate')} value={formatDate(invoice.due_date, lang)} />}
+@@@ END
+@@@ FIND
+                    <th>Service</th>
+                    <th>Description</th>
+                    <th style={{ textAlign: 'center' }}>Qty</th>
+                    <th style={{ textAlign: 'right' }}>Rate</th>
+                    <th style={{ textAlign: 'right' }}>Amount</th>
+@@@ REPLACE
+                    <th>{L('service')}</th>
+                    <th>{L('description')}</th>
+                    <th style={{ textAlign: 'center' }}>{L('qty')}</th>
+                    <th style={{ textAlign: 'right' }}>{L('rate')}</th>
+                    <th style={{ textAlign: 'right' }}>{L('amount')}</th>
+@@@ END
+@@@ FIND
+                    const isWorkshop = svc.service_id === 'group-workshop'
+                    const qtyLabel = isWorkshop ? `${svc.people || 1}p × ${svc.quantity || 1}s` : String(svc.quantity || 1)
+                    const amount = isWorkshop
+@@@ REPLACE
+                    const isWorkshop = svc.service_id === 'group-workshop'
+                    const qtyLabel = isWorkshop ? L('workshopQtyShort', { p: svc.people || 1, s: svc.quantity || 1 }) : String(svc.quantity || 1)
+                    const amount = isWorkshop
+@@@ END
+@@@ FIND
+                        <td style={{ textAlign: 'right' }}>{formatCAD(svc.rate)}</td>
+                        <td style={{ textAlign: 'right', fontWeight: 700 }}>{formatCAD(amount)}</td>
+@@@ REPLACE
+                        <td style={{ textAlign: 'right' }}>{money(svc.rate)}</td>
+                        <td style={{ textAlign: 'right', fontWeight: 700 }}>{money(amount)}</td>
+@@@ END
+@@@ FIND
+                <div style={{ padding: '10px 14px', background: 'var(--bg)', borderLeft: '3px solid var(--blue)', borderRadius: 4 }}>
+                  <div style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 4 }}>Notes</div>
+                  <p style={{ fontSize: 15, color: 'var(--muted)', whiteSpace: 'pre-line' }}>{invoice.notes}</p>
+@@@ REPLACE
+                <div style={{ padding: '10px 14px', background: 'var(--bg)', borderLeft: '3px solid var(--blue)', borderRadius: 4 }}>
+                  <div style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 4 }}>{L('notes')}</div>
+                  <p style={{ fontSize: 15, color: 'var(--muted)', whiteSpace: 'pre-line' }}>{invoice.notes}</p>
+@@@ END
+@@@ FIND
+              <div className="invoice-totals">
+                <div className="totals-row"><span>Subtotal</span><span>{formatCAD(invoice.subtotal || 0)}</span></div>
+                {invoice.discount_amount > 0 && (
+                  <div className="totals-row" style={{ color: 'var(--success)' }}>
+                    <span>Discount {invoice.discount_type === 'percent' ? `(${invoice.discount_value}%)` : ''}</span>
+                    <span>-{formatCAD(invoice.discount_amount)}</span>
+@@@ REPLACE
+              <div className="invoice-totals">
+                <div className="totals-row"><span>{L('subtotal')}</span><span>{money(invoice.subtotal || 0)}</span></div>
+                {invoice.discount_amount > 0 && (
+                  <div className="totals-row" style={{ color: 'var(--success)' }}>
+                    <span>{L('discount')} {invoice.discount_type === 'percent' ? `(${fmtPct(invoice.discount_value, lang)})` : ''}</span>
+                    <span>-{money(invoice.discount_amount)}</span>
+@@@ END
+@@@ FIND
+                {invoice.gst_enabled && (
+                  <div className="totals-row"><span>{taxLabel} ({taxRate}%)</span><span>{formatCAD(invoice.gst_amount || 0)}</span></div>
+                )}
+@@@ REPLACE
+                {invoice.gst_enabled && (
+                  <div className="totals-row"><span>{docTaxLabel} ({fmtPct(taxRate, lang)})</span><span>{money(invoice.gst_amount || 0)}</span></div>
+                )}
+@@@ END
+@@@ FIND
+                    <div className="totals-row"><span>Invoice total</span><span>{formatCAD(invoice.total || 0)}</span></div>
+                    <div className="totals-row" style={{ color: 'var(--success)' }}><span>Amount paid</span><span>-{formatCAD(amountPaid(invoice))}</span></div>
+                    <div className="totals-row total"><span>Balance due (CAD)</span><span>{formatCAD(balanceDue(invoice))}</span></div>
+                  </>
+                ) : (
+                  <div className="totals-row total"><span>Total Due (CAD)</span><span>{formatCAD(invoice.total || 0)}</span></div>
+                )}
+@@@ REPLACE
+                    <div className="totals-row"><span>{L('invoiceTotal')}</span><span>{money(invoice.total || 0)}</span></div>
+                    <div className="totals-row" style={{ color: 'var(--success)' }}><span>{L('amountPaid')}</span><span>-{money(amountPaid(invoice))}</span></div>
+                    <div className="totals-row total"><span>{L('balanceDueCad')}</span><span>{money(balanceDue(invoice))}</span></div>
+                  </>
+                ) : (
+                  <div className="totals-row total"><span>{L('totalDueCad')}</span><span>{money(invoice.total || 0)}</span></div>
+                )}
+@@@ END
+@@@ FIND
+            Thank you for choosing {brand.name}! —{' '}
+            {invoice.gst_enabled ? `${taxLabel} at ${taxRate}%` : 'GST/QST/HST not applicable at this time.'}
+@@@ REPLACE
+            {who.legacy ? L('thanks') : L('thanksName', { name: who.name })} —{' '}
+            {invoice.gst_enabled ? L('taxAt', { label: docTaxLabel, rate: fmtPct(taxRate, lang) }) : L('taxNA')}
+            {[taxNos, !who.legacy && who.address, who.neq, who.footerNote].filter(Boolean).map((line, i) => <div key={i} style={{ marginTop: 4, fontWeight: 500 }}>{line}</div>)}
+@@@ END
+@@@ FIND
+                try {
+                  await sendInvoiceEmail({ ...invoice, status: 'paid' })
+                  logEmailSend(invoice)
+@@@ REPLACE
+                try {
+                  await sendInvoiceEmail({ ...invoice, status: 'paid' }, { issuer: await fetchIssuer(invoice.id) })
+                  logEmailSend(invoice)
+@@@ END
+
+@@@ FILE: src/components/Navbar.jsx
+@@@ FIND
+  const theme = useBrandTheme()   // 'all' | 'seniors' | 'business'
+  const logo = theme === 'all' ? `${import.meta.env.BASE_URL}logos/master.png` : BRANDS[theme].logo
+
+@@@ REPLACE
+  const theme = useBrandTheme()   // 'all' | 'seniors' | 'business'
+  const logo = BRANDS[theme]?.logo || `${import.meta.env.BASE_URL}logos/master.png`
+
+@@@ END
+@@@ FIND
+          <Link to="/tax-summary" className="nav-link nav-desktop">Tax Summary</Link>
+          <Link to="/tax-settings" className="nav-link nav-desktop">Tax Settings</Link>
+@@@ REPLACE
+          <Link to="/tax-summary" className="nav-link nav-desktop">Tax Summary</Link>
+          <Link to="/profiles" className="nav-link nav-desktop">Profiles</Link>
+          <Link to="/tax-settings" className="nav-link nav-desktop">Tax Settings</Link>
+@@@ END
+
+@@@ FILE: src/components/TaxSettings.jsx
+@@@ FIND
+        </p>
+        {loading ? <div className="spinner" /> : (
+@@@ REPLACE
+        </p>
+        <Link to="/profiles" className="btn btn-navy" style={{ display: 'block', textAlign: 'center', marginBottom: 16 }}>Business profiles, NEQ and address →</Link>
+        {loading ? <div className="spinner" /> : (
+@@@ END
+
+@@@ FILE: src/index.css
+@@@ FIND
+}
+:root[data-brand="all"] {
+  --blue: #1e4a76; --blue-light: #3b6ea5; --blue-pale: #E8EEF5;
+@@@ REPLACE
+}
+:root[data-brand="all"],
+:root[data-brand="hub"] {
+  --blue: #1e4a76; --blue-light: #3b6ea5; --blue-pale: #E8EEF5;
+@@@ END
+@@@ FIND
+/* Brand switcher: three tiles */
+.brand-switch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.brand-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px 11px; cursor: pointer;
+@@@ REPLACE
+/* Brand switcher: three tiles */
+.brand-switch { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.brand-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px 11px; cursor: pointer;
+@@@ END
+@@@ FIND
+.brand-tab[data-tab="business"] { --tab-accent: #C9A227; border-top-color: #C9A227; }
+.brand-tab:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(21,52,87,.1); }
+@@@ REPLACE
+.brand-tab[data-tab="business"] { --tab-accent: #C9A227; border-top-color: #C9A227; }
+.brand-tab[data-tab="hub"]      { --tab-accent: #94A3B8; border-top-color: #94A3B8; }
+.brand-tab:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(21,52,87,.1); }
+@@@ END
+
+@@@ FILE: src/lib/accountantExport.js
+@@@ FIND
+
+const BRAND_LABEL = { seniors: 'Seniors', business: 'Business' }
+
+@@@ REPLACE
+
+const BRAND_LABEL = { seniors: 'Seniors', business: 'Business', hub: 'Hub' }
+const brandKey = inv => (BRAND_LABEL[inv.brand] ? inv.brand : 'seniors')
+
+@@@ END
+@@@ FIND
+  for (const inv of invoices) {
+    const b = inv.brand === 'business' ? 'business' : 'seniors'
+    const t = getTaxBreakdown(inv)
+@@@ REPLACE
+  for (const inv of invoices) {
+    const b = brandKey(inv)
+    const t = getTaxBreakdown(inv)
+@@@ END
+@@@ FIND
+  lines.push(['SUMMARY', 'Invoices', 'Revenue before tax', 'GST to CRA', 'HST to CRA', 'QST to Revenu Quebec', 'Total billed'].map(esc).join(','))
+  for (const b of ['seniors', 'business']) {
+    const o = by[b] || { count: 0, taxable: 0, gst: 0, hst: 0, qst: 0, total: 0 }
+@@@ REPLACE
+  lines.push(['SUMMARY', 'Invoices', 'Revenue before tax', 'GST to CRA', 'HST to CRA', 'QST to Revenu Quebec', 'Total billed'].map(esc).join(','))
+  for (const b of ['seniors', 'business', ...(by.hub ? ['hub'] : [])]) {
+    const o = by[b] || { count: 0, taxable: 0, gst: 0, hst: 0, qst: 0, total: 0 }
+@@@ END
+@@@ FIND
+    const t = getTaxBreakdown(inv)
+    lines.push([inv.invoice_number, BRAND_LABEL[inv.brand === 'business' ? 'business' : 'seniors'], inv.client_name, inv.client_company || '', inv.service_date, inv.status, t.province, t.taxable.toFixed(2), t.gstToCRA.toFixed(2), t.hstToCRA.toFixed(2), t.qstToRevQC.toFixed(2), (inv.total || 0).toFixed(2)].map(esc).join(','))
+  }
+@@@ REPLACE
+    const t = getTaxBreakdown(inv)
+    lines.push([inv.invoice_number, BRAND_LABEL[brandKey(inv)], inv.client_name, inv.client_company || '', inv.service_date, inv.status, t.province, t.taxable.toFixed(2), t.gstToCRA.toFixed(2), t.hstToCRA.toFixed(2), t.qstToRevQC.toFixed(2), (inv.total || 0).toFixed(2)].map(esc).join(','))
+  }
+@@@ END
+
+@@@ FILE: src/lib/brandTheme.js
+@@@ FIND
+const KEY = 'dashboardBrandView'
+const VALID = ['all', 'seniors', 'business']
+const listeners = new Set()
+@@@ REPLACE
+const KEY = 'dashboardBrandView'
+const VALID = ['all', 'seniors', 'business', 'hub']
+const listeners = new Set()
+@@@ END
+
+@@@ NEW FILE: src/lib/brands.js
+// Brand configuration: the LOOK of a document (logo, colours, number sequence, service catalog). Who sends it
+// (names, address, NEQ) is a business profile kept in the database (see docs/business-profiles.md). Never type a
+// street address or phone number in this file: the repo is public.
+//
+// To add another brand: add an entry here, to the database check on invoices.brand, and a logo in public/logos/.
+
+const BASE = import.meta.env.BASE_URL || '/'
+
+export const CONTACT = {
+  email:   'invoices@aiwithrobert.com',
+}
+
+export const BRANDS = {
+  seniors: {
+    id: 'seniors',
+    label: 'Seniors',
+    name: 'AI With Robert',
+    tagline: 'AI & Technology Training for Seniors',
+    taglineFr: 'Formation en IA et en technologie pour aînés',
+    website: 'seniors.aiwithrobert.com',
+    logo: `${BASE}logos/seniors.png`,
+    numberPrefix: 'AWR-',            // AWR-YYYYMM-001
+    navy: '#11304C',
+    accent: '#3FA7E0',               // sky
+    accentText: '#1F77AE',           // sky, text-safe
+    tint: '#EAF5FC',
+  },
+  business: {
+    id: 'business',
+    label: 'Business',
+    name: 'AI With Robert',
+    tagline: 'AI Consulting & Automation for Small Business',
+    taglineFr: 'Conseil et automatisation en IA pour petites entreprises',
+    website: 'biz.aiwithrobert.com',
+    logo: `${BASE}logos/business.png`,
+    numberPrefix: 'AWR-B-',          // AWR-B-YYYYMM-001
+    navy: '#11304C',
+    accent: '#C9A227',               // gold
+    accentText: '#8A6D0B',           // gold, text-safe
+    tint: '#FBF6E6',
+  },
+  // The sole proprietorship itself: neutral navy, text-only header.
+  hub: {
+    id: 'hub',
+    label: 'Hub',
+    name: 'AI With Robert',
+    tagline: '',
+    taglineFr: '',
+    website: 'aiwithrobert.com',
+    logo: null,
+    numberPrefix: 'AWR-H-',          // AWR-H-YYYYMM-001
+    navy: '#11304C',
+    accent: '#94A3B8',               // slate
+    accentText: '#475569',
+    tint: '#F1F5F9',
+  },
+}
+
+export const DEFAULT_BRAND = 'seniors'
+// The two client-facing businesses (the hub is listed only once it is used).
+export const BRAND_LIST = [BRANDS.seniors, BRANDS.business]
+
+// Accepts an invoice row, a brand id, or nothing. Unknown/missing -> seniors,
+// which is what every invoice created before the brand column existed is.
+export function brandOf(x) {
+  const id = typeof x === 'string' ? x : x?.brand
+  return BRANDS[id] || BRANDS[DEFAULT_BRAND]
+}
+
+export function hexToRgb(hex) {
+  const h = hex.replace('#', '')
+  return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16))
+}
+
+// Inline CSS variables so a themed invoice document picks up its brand's
+// colours without touching the rest of the app.
+export function brandCssVars(brand) {
+  return { '--navy': brand.navy, '--blue': brand.accentText, '--blue-light': brand.accent, '--blue-pale': brand.tint }
+}
+@@@ END
+
+@@@ FILE: src/lib/emailTemplate.js
+@@@ FIND
+import { brandOf, CONTACT } from './brands'
+import { t, langOf, fmtPct } from './i18n'
+@@@ REPLACE
+import { brandOf, CONTACT } from './brands'
+import { issuerView, LEGACY_ISSUER } from './issuer'
+import { t, langOf, fmtPct } from './i18n'
+@@@ END
+@@@ FIND
+  const brand = brandOf(invoice)
+  const attn = escapeHtml(invoice.client_company ? `${invoice.client_name} (${invoice.client_company})` : invoice.client_name)
+@@@ REPLACE
+  const brand = brandOf(invoice)
+  const who = issuerView(opts.issuer || invoice.issuer || LEGACY_ISSUER, brand, lang, CONTACT.email)
+  const attn = escapeHtml(invoice.client_company ? `${invoice.client_name} (${invoice.client_company})` : invoice.client_name)
+@@@ END
+@@@ FIND
+  const greeting = `${L('dear')} <strong>${attn}</strong>,<br><br>
+${L('trust', { brand: brand.name })}<br>
+${reminder
+@@@ REPLACE
+  const greeting = `${L('dear')} <strong>${attn}</strong>,<br><br>
+${L('trust', { brand: escapeHtml(who.name) })}<br>
+${reminder
+@@@ END
+@@@ FIND
+
+  const html_body = `
+@@@ REPLACE
+
+  // The flat banner image (safe in Gmail dark mode) shows the brand name and the shared address. A profile
+  // whose name or email differs, and the hub (no logo), gets a text header instead.
+  const useBanner = who.legacy || (!!brand.logo && who.name === brand.name && who.email === CONTACT.email)
+  const header = useBanner
+    ? `<img src="https://invoices.aiwithrobert.com/logos/email-${brand.id}-${lang}.png" width="600" alt="${brand.name} ${L('for_' + brand.id)} - ${CONTACT.email}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">`
+    : `<div style="background:${brand.navy};color:#ffffff;padding:24px 36px;text-align:center;line-height:1.5;border-bottom:4px solid ${brand.accent};"><div style="font-size:22px;font-weight:800;">${escapeHtml(who.name)}</div>${who.forLine ? `<div style="font-size:14px;color:${brand.accent};font-weight:700;">${who.forLine}</div>` : ''}<div style="font-size:13px;">${escapeHtml(who.email)}</div></div>`
+  // Legal name, tagline, address, contact and NEQ of a profile, under the header.
+  const identity = who.legacy ? '' : `
+        <tr>
+          <td style="padding:16px 36px 0;text-align:center;font-size:12px;color:#475569;line-height:1.7;">
+            ${[...who.title, who.sub, who.tagline, who.address, [who.phone, who.website].filter(Boolean).join(' · '), who.ident]
+              .filter(Boolean).map(x => `<div>${escapeHtml(x)}</div>`).join('')}
+          </td>
+        </tr>`
+  const footerWho = who.legacy
+    ? `${brand.name} · Côte Saint-Luc, QC · ${CONTACT.email}`
+    : [who.name, who.address, who.email, who.neq, who.footerNote].filter(Boolean).map(escapeHtml).join('<br>')
+
+  const html_body = `
+@@@ END
+@@@ FIND
+          <td style="padding:0;line-height:0;font-size:0;">
+            <img src="https://invoices.aiwithrobert.com/logos/email-${brand.id}-${lang}.png" width="600" alt="${brand.name} ${L('for_' + brand.id)} - ${CONTACT.email}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">
+          </td>
+        </tr>
+
+        <!-- Greeting -->
+@@@ REPLACE
+          <td style="padding:0;line-height:0;font-size:0;">
+            ${header}
+          </td>
+        </tr>
+${identity}
+
+        <!-- Greeting -->
+@@@ END
+@@@ FIND
+          <td style="background:#1e293b;padding:24px 36px;text-align:center;">
+            <div style="font-size:13px;color:#94a3b8;">${brand.name} · Côte Saint-Luc, QC · ${CONTACT.email}</div>
+            ${taxNumberText(lang, invoiceTaxNumbers(invoice)) ? `<div style="font-size:12px;color:#94a3b8;margin-top:6px;">${taxNumberText(lang, invoiceTaxNumbers(invoice))}</div>` : ''}
+            <div style="font-size:12px;color:#64748b;margin-top:6px;">© ${new Date().getFullYear()} ${brand.name}. ${L('rights')}</div>
+          </td>
+@@@ REPLACE
+          <td style="background:#1e293b;padding:24px 36px;text-align:center;">
+            <div style="font-size:13px;color:#94a3b8;">${footerWho}</div>
+            ${taxNumberText(lang, invoiceTaxNumbers(invoice)) ? `<div style="font-size:12px;color:#94a3b8;margin-top:6px;">${taxNumberText(lang, invoiceTaxNumbers(invoice))}</div>` : ''}
+            <div style="font-size:12px;color:#64748b;margin-top:6px;">© ${new Date().getFullYear()} ${escapeHtml(who.name)}. ${L('rights')}</div>
+          </td>
+@@@ END
+@@@ FIND
+    total:          money(owing),
+    subject:        L(reminder ? 'reminderSubject' : 'emailSubject', { num: invoice.invoice_number }),
+    html_body,
+@@@ REPLACE
+    total:          money(owing),
+    subject:        who.legacy
+      ? L(reminder ? 'reminderSubject' : 'emailSubject', { num: invoice.invoice_number })
+      : L(reminder ? 'reminderSubjectName' : 'emailSubjectName', { num: invoice.invoice_number, name: who.name }),
+    html_body,
+@@@ END
+
+@@@ FILE: src/lib/i18n.js
+@@@ FIND
+    thanks: 'Thank you for choosing AI With Robert!',
+    taxApplied: '{label} applied at {rate}',
+@@@ REPLACE
+    thanks: 'Thank you for choosing AI With Robert!',
+    thanksName: 'Thank you for choosing {name}!',
+    neq: 'NEQ: {num}',
+    operatedBy: 'Operated by {name}',
+    emailSubjectName: 'Invoice {num} from {name}',
+    reminderSubjectName: 'Reminder: invoice {num} from {name}',
+    taxApplied: '{label} applied at {rate}',
+@@@ END
+@@@ FIND
+    thanks: "Merci d'avoir choisi AI With Robert !",
+    taxApplied: '{label} appliquée à {rate}',
+@@@ REPLACE
+    thanks: "Merci d'avoir choisi AI With Robert !",
+    thanksName: "Merci d'avoir choisi {name} !",
+    neq: 'NEQ : {num}',
+    operatedBy: 'Exploitée par {name}',
+    emailSubjectName: 'Facture {num} de {name}',
+    reminderSubjectName: 'Rappel : facture {num} de {name}',
+    taxApplied: '{label} appliquée à {rate}',
+@@@ END
+@@@ FIND
+
+// jsPDF's built-in Helvetica can't draw U+00A0 / U+202F (fr-CA uses them as
+@@@ REPLACE
+
+export const STRING_KEYS = { en: Object.keys(STR.en), fr: Object.keys(STR.fr) }
+
+// jsPDF's built-in Helvetica can't draw U+00A0 / U+202F (fr-CA uses them as
+@@@ END
+
+@@@ FILE: src/lib/pdfGenerator.js
+@@@ FIND
+import { brandOf, hexToRgb, CONTACT } from './brands'
+import { taxNumberText, invoiceTaxNumbers } from './taxNumbers'
+@@@ REPLACE
+import { brandOf, hexToRgb, CONTACT } from './brands'
+import { issuerView, LEGACY_ISSUER } from './issuer'
+import { taxNumberText, invoiceTaxNumbers } from './taxNumbers'
+@@@ END
+@@@ FIND
+
+function drawHeader(doc, pageW, margin, logoData, brand) {
+  doc.setFillColor(...BRAND.lightGray)
+  doc.rect(0, 0, pageW, doc.internal.pageSize.getHeight(), 'F')
+  doc.setFillColor(...BRAND.navy)
+  doc.rect(0, 0, pageW, 50, 'F')
+  doc.setFillColor(...BRAND.accent)
+  doc.rect(0, 50, pageW, 3, 'F')
+
+@@@ REPLACE
+
+// Draws the header and returns how far it pushes the rest of the page down (0 for the usual height).
+function drawHeader(doc, pageW, margin, logoData, brand, who) {
+  const x = brand.logo ? margin + 32 : margin
+  const maxW = pageW - margin - x - 50
+  const rows = []   // { text, y, size, style, color }
+  const soft = [200, 220, 255]
+  let y = 20
+  const add = (text, size, style, color, step) => {
+    doc.setFont('helvetica', style)
+    doc.setFontSize(size)
+    for (const part of doc.splitTextToSize(pdfSafe(text), maxW)) {
+      rows.push({ text: part, y, size, style, color })
+      y += step
+    }
+  }
+  if (who.legacy) {
+    add(who.name, 18, 'bold', BRAND.white, 7)
+  } else {
+    const size = who.title.length > 1 || who.title[0].length > 22 ? 13 : 18
+    for (const line of who.title) add(line, size, 'bold', BRAND.white, 6)
+    if (who.sub) add(who.sub, 10, 'normal', BRAND.white, 5)
+    y += 1
+  }
+  // Which business this invoice is for, in the brand's accent colour.
+  if (who.forLine) add(who.forLine, 12, 'bold', BRAND.accent, 5)
+  for (const text of [
+    who.tagline, who.address,
+    [who.email, who.phone, who.website].filter(Boolean).join('  ·  '),
+    who.ident,
+  ]) if (text) add(text, 8, 'normal', soft, 5)
+
+  const height = Math.max(50, y + 3)
+  doc.setFillColor(...BRAND.lightGray)
+  doc.rect(0, 0, pageW, doc.internal.pageSize.getHeight(), 'F')
+  doc.setFillColor(...BRAND.navy)
+  doc.rect(0, 0, pageW, height, 'F')
+  doc.setFillColor(...BRAND.accent)
+  doc.rect(0, height, pageW, 3, 'F')
+
+@@@ END
+@@@ FIND
+  doc.setFillColor(...BRAND.white)
+  doc.roundedRect(margin, 8, 28, 28, 3, 3, 'F')
+  if (logoData) {
+    doc.addImage(logoData, 'PNG', margin + 2, 10, 24, 24, undefined, 'FAST')
+  }
+
+  doc.setTextColor(...BRAND.white)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(18)
+  doc.text('AI With Robert', margin + 32, 20)
+  // Which business this invoice is for — in the brand's accent colour.
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(12)
+  doc.setTextColor(...BRAND.accent)
+  doc.text(L(`for_${brand.id}`), margin + 32, 27)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8)
+  doc.setTextColor(200, 220, 255)
+  doc.text(LANG === 'fr' ? brand.taglineFr : brand.tagline, margin + 32, 32)
+  doc.text(CONTACT.address, margin + 32, 37)
+  doc.text(`${CONTACT.email}  ·  ${CONTACT.phone}  ·  ${brand.website}`, margin + 32, 42)
+@@@ REPLACE
+  if (brand.logo) {
+    doc.setFillColor(...BRAND.white)
+    doc.roundedRect(margin, 8, 28, 28, 3, 3, 'F')
+    if (logoData) doc.addImage(logoData, 'PNG', margin + 2, 10, 24, 24, undefined, 'FAST')
+  }
+  for (const r of rows) {
+    doc.setFont('helvetica', r.style)
+    doc.setFontSize(r.size)
+    doc.setTextColor(...r.color)
+    doc.text(r.text, x, r.y)
+  }
+@@@ END
+@@@ FIND
+  doc.text(L('invoice'), pageW - margin, 28, { align: 'right' })
+}
+
+function drawBody(doc, invoice, margin, pageW) {
+  const billBottom = _drawMetaAndBillTo(doc, invoice, margin, pageW)
+  // Start the table below the Bill To block even when a company + attn line makes it taller.
+  _drawServicesTable(doc, invoice, margin, Math.max(96, billBottom + 8))
+  _drawTotals(doc, invoice, margin, pageW)
+  _drawNotes(doc, invoice, margin, pageW)
+  _drawFooter(doc, invoice, doc.internal.pageSize.getHeight(), margin, pageW)
+}
+@@@ REPLACE
+  doc.text(L('invoice'), pageW - margin, 28, { align: 'right' })
+  return height - 50
+}
+
+function drawBody(doc, invoice, margin, pageW, who, shift) {
+  const billBottom = _drawMetaAndBillTo(doc, invoice, margin, pageW, 62 + shift)
+  // Start the table below the Bill To block even when a company + attn line makes it taller.
+  _drawServicesTable(doc, invoice, margin, Math.max(96 + shift, billBottom + 8))
+  _drawTotals(doc, invoice, margin, pageW)
+  _drawNotes(doc, invoice, margin, pageW)
+  _drawFooter(doc, invoice, doc.internal.pageSize.getHeight(), margin, pageW, who)
+}
+@@@ END
+@@@ FIND
+function _drawFooter(doc, invoice, pageH, margin, pageW) {
+  const footY    = pageH - 20
+@@@ REPLACE
+function _drawFooter(doc, invoice, pageH, margin, pageW, who) {
+@@@ END
+@@@ FIND
+
+  doc.setFillColor(...BRAND.accent)
+  doc.rect(0, footY, pageW, 20, 'F')
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(7.5)
+  doc.setTextColor(...BRAND.navy)
+  const brand = brandOf(invoice)
+  const taxNos = pdfSafe(taxNumberText(LANG, invoiceTaxNumbers(invoice)))   // empty until the numbers are filled in (Tax settings page, stored on the invoice)
+  const ys = taxNos ? [4, 8, 12, 16.5] : [5, 10, 15]
+  doc.text(L('thanks'), pageW / 2, footY + ys[0],  { align: 'center' })
+  doc.text(CONTACT.address, pageW / 2, footY + ys[1], { align: 'center' })
+  doc.text(`${brand.website}  ·  ${CONTACT.email}  ·  ${CONTACT.phone}`, pageW / 2, footY + ys[2], { align: 'center' })
+  if (taxNos) doc.text(taxNos, pageW / 2, footY + ys[3], { align: 'center' })
+  doc.setTextColor(...BRAND.navy)
+  doc.setFontSize(6.5)
+@@@ REPLACE
+  const taxNos = pdfSafe(taxNumberText(LANG, invoiceTaxNumbers(invoice)))   // empty until the numbers are filled in (Tax settings page, stored on the invoice)
+@@@ END
+@@@ FIND
+    : L('taxNA')
+  doc.text(taxNote, margin, footY + 10)
+}
+@@@ REPLACE
+    : L('taxNA')
+  const lines = [
+    who.legacy ? L('thanks') : L('thanksName', { name: who.name }),
+    who.address,
+    [who.website, who.email, who.phone].filter(Boolean).join('  ·  '),
+  ].filter(Boolean)
+  if (taxNos) lines.push(taxNos)
+
+  if (who.legacy) {
+    // The layout invoices have always had.
+    const footY = pageH - 20
+    doc.setFillColor(...BRAND.accent)
+    doc.rect(0, footY, pageW, 20, 'F')
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7.5)
+    doc.setTextColor(...BRAND.navy)
+    const ys = taxNos ? [4, 8, 12, 16.5] : [5, 10, 15]
+    lines.forEach((line, i) => doc.text(pdfSafe(line), pageW / 2, footY + ys[i], { align: 'center' }))
+    doc.setFontSize(6.5)
+    doc.text(taxNote, margin, footY + 10)
+    return
+  }
+  // With a profile: the tax note gets its own line so long names and notes never collide.
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(7.5)
+  const all = [...lines, who.neq, who.footerNote, taxNote].filter(Boolean)
+    .flatMap(line => doc.splitTextToSize(pdfSafe(line), pageW - margin * 2))
+  const footH = Math.max(20, all.length * 3.6 + 5)
+  const footY = pageH - footH
+  doc.setFillColor(...BRAND.accent)
+  doc.rect(0, footY, pageW, footH, 'F')
+  doc.setTextColor(...BRAND.navy)
+  all.forEach((line, i) => doc.text(line, pageW / 2, footY + 4.5 + i * 3.6, { align: 'center' }))
+}
+@@@ END
+@@@ FIND
+
+export async function generateInvoicePDF(invoice) {
+  const doc      = createDoc()
+@@@ REPLACE
+
+// `issuer` is who the invoice is from (see src/lib/issuer.js); the public page's row carries it as invoice.issuer.
+export async function generateInvoicePDF(invoice, issuer = invoice.issuer || LEGACY_ISSUER) {
+  const doc      = createDoc()
+@@@ END
+@@@ FIND
+  const logoData = await fetchLogoFull(brand)
+  drawHeader(doc, pageW, margin, logoData, brand)
+  drawBody(doc, invoice, margin, pageW)
+@@@ REPLACE
+  const logoData = brand.logo ? await fetchLogoFull(brand) : null
+  const who = issuerView(issuer, brand, LANG, CONTACT.email)
+  const shift = drawHeader(doc, pageW, margin, logoData, brand, who)
+  drawBody(doc, invoice, margin, pageW, who, shift)
+@@@ END
+
+@@@ FILE: src/lib/services.js
+@@@ FIND
+    id: 'online-session',
+    name: 'One-on-One Online Session',
+@@@ REPLACE
+    id: 'online-session',
+    nameFr: "Séance individuelle en ligne",
+    descriptionFr: "Formation personnalisée en IA et en technologie par appel vidéo",
+    name: 'One-on-One Online Session',
+@@@ END
+@@@ FIND
+    id: 'inhome-session',
+    name: 'One-on-One In-Home Session',
+@@@ REPLACE
+    id: 'inhome-session',
+    nameFr: "Séance individuelle à domicile",
+    descriptionFr: "Formation personnalisée en IA et en technologie chez vous, dans le secteur de Côte Saint-Luc",
+    name: 'One-on-One In-Home Session',
+@@@ END
+@@@ FIND
+    id: 'starter-package',
+    name: 'Starter Package (5 Hours)',
+@@@ REPLACE
+    id: 'starter-package',
+    nameFr: "Forfait départ (5 heures)",
+    descriptionFr: "5 heures de formation personnalisée en IA et en technologie, économie de 25 $",
+    name: 'Starter Package (5 Hours)',
+@@@ END
+@@@ FIND
+    id: 'complete-package',
+    name: 'Complete Package (10 Hours)',
+@@@ REPLACE
+    id: 'complete-package',
+    nameFr: "Forfait complet (10 heures)",
+    descriptionFr: "10 heures de formation approfondie en IA et en technologie, économie de 100 $",
+    name: 'Complete Package (10 Hours)',
+@@@ END
+@@@ FIND
+    id: 'group-workshop',
+    name: 'Group Workshop (90 min)',
+@@@ REPLACE
+    id: 'group-workshop',
+    nameFr: "Atelier de groupe (90 min)",
+    descriptionFr: "Atelier d'IA et de technologie en petit groupe, pour 2 à 6 aînés",
+    name: 'Group Workshop (90 min)',
+@@@ END
+@@@ FIND
+    id: 'discovery-call',
+    name: 'Free Discovery Call (30 min)',
+@@@ REPLACE
+    id: 'discovery-call',
+    nameFr: "Appel découverte gratuit (30 min)",
+    descriptionFr: "Appel d'introduction sans frais pour discuter de vos objectifs et des options",
+    name: 'Free Discovery Call (30 min)',
+@@@ END
+@@@ FIND
+    id: 'custom',
+    name: 'Custom Service',
+@@@ REPLACE
+    id: 'custom',
+    nameFr: "Service personnalisé",
+    descriptionFr: "",
+    name: 'Custom Service',
+@@@ END
+@@@ FIND
+    id: 'biz-assessment-small',
+    name: 'AI Opportunity Assessment (up to 5 people)',
+@@@ REPLACE
+    id: 'biz-assessment-small',
+    nameFr: "Évaluation des possibilités de l'IA (jusqu'à 5 personnes)",
+    descriptionFr: "Vos besoins comparés à votre abonnement IA, évaluation écrite, liste courte de flux de travail et proposition",
+    name: 'AI Opportunity Assessment (up to 5 people)',
+@@@ END
+@@@ FIND
+    id: 'biz-assessment-large',
+    name: 'AI Opportunity Assessment (6 to 20 people)',
+@@@ REPLACE
+    id: 'biz-assessment-large',
+    nameFr: "Évaluation des possibilités de l'IA (6 à 20 personnes)",
+    descriptionFr: "Vos besoins comparés à votre abonnement IA, évaluation écrite, liste courte de flux de travail et proposition",
+    name: 'AI Opportunity Assessment (6 to 20 people)',
+@@@ END
+@@@ FIND
+    id: 'biz-workflow',
+    name: 'AI Workflow Setup (per workflow)',
+@@@ REPLACE
+    id: 'biz-workflow',
+    nameFr: "Mise en place d'un flux de travail IA (par flux)",
+    descriptionFr: "Document du flux de travail, instructions enregistrées dans votre compte IA, essai sur un exemple réel, transfert",
+    name: 'AI Workflow Setup (per workflow)',
+@@@ END
+@@@ FIND
+    id: 'biz-condition',
+    name: 'Workflow condition (extra setup on your plan)',
+@@@ REPLACE
+    id: 'biz-condition',
+    nameFr: "Condition de flux de travail (configuration supplémentaire selon votre forfait)",
+    descriptionFr: "Configuration additionnelle pour un besoin que votre forfait ne couvre qu'en partie, précisée dans la proposition",
+    name: 'Workflow condition (extra setup on your plan)',
+@@@ END
+@@@ FIND
+    id: 'biz-training',
+    name: 'Team Training Session (up to 10 people, 3 hours)',
+@@@ REPLACE
+    id: 'biz-training',
+    nameFr: "Séance de formation d'équipe (jusqu'à 10 personnes, 3 heures)",
+    descriptionFr: "Séance pratique en direct, cahier et diapositives, aide-mémoire à conserver et sondage de rétroaction",
+    name: 'Team Training Session (up to 10 people, 3 hours)',
+@@@ END
+@@@ FIND
+    id: 'biz-training-extra',
+    name: 'Team Training: additional person',
+@@@ REPLACE
+    id: 'biz-training-extra',
+    nameFr: "Formation d'équipe : personne supplémentaire",
+    descriptionFr: "Chaque personne au-delà des 10 premières d'une séance (la quantité correspond au nombre de personnes en plus)",
+    name: 'Team Training: additional person',
+@@@ END
+@@@ FIND
+    id: 'biz-bundle',
+    name: 'Starter Bundle',
+@@@ REPLACE
+    id: 'biz-bundle',
+    nameFr: "Forfait de démarrage",
+    descriptionFr: "Évaluation (jusqu'à 5 personnes), un flux de travail mis en place et testé, une séance de formation (jusqu'à 10 personnes)",
+    name: 'Starter Bundle',
+@@@ END
+@@@ FIND
+    id: 'biz-talk',
+    name: 'Talk for a business group',
+@@@ REPLACE
+    id: 'biz-talk',
+    nameFr: "Conférence pour un groupe d'affaires",
+    descriptionFr: "Présentation pour votre groupe ou votre événement (prix de départ, confirmé dans la proposition)",
+    name: 'Talk for a business group',
+@@@ END
+@@@ FIND
+    id: 'biz-support',
+    name: 'Monthly support (about 2 hours)',
+@@@ REPLACE
+    id: 'biz-support',
+    nameFr: "Soutien mensuel (environ 2 heures)",
+    descriptionFr: "Aide continue pour vos flux de travail IA",
+    name: 'Monthly support (about 2 hours)',
+@@@ END
+@@@ FIND
+    id: 'biz-hourly',
+    name: 'Extra help (hourly)',
+@@@ REPLACE
+    id: 'biz-hourly',
+    nameFr: "Aide supplémentaire (à l’heure)",
+    descriptionFr: "Aide pratique additionnelle en dehors d'un forfait",
+    name: 'Extra help (hourly)',
+@@@ END
+@@@ FIND
+export function getServices(brand) {
+  return brand === 'business' ? BUSINESS_SERVICES : SERVICES
+}
+
+@@@ REPLACE
+export function getServices(brand) {
+  if (brand === 'business') return BUSINESS_SERVICES
+  if (brand === 'hub') return [...SERVICES.filter(x => x.id !== 'custom'), ...BUSINESS_SERVICES, SERVICES.find(x => x.id === 'custom')]
+  return SERVICES
+}
+
+// The catalog wording for a new line in the invoice's language.
+export const catalogText = (svc, lang) => lang === 'fr'
+  ? { service_name: svc.nameFr || svc.name, description: svc.descriptionFr || svc.description }
+  : { service_name: svc.name, description: svc.description }
+
+// Switch lines to the other language, but only text that is still exactly the catalog default.
+// Anything typed or edited by hand stays as it is; name and description are judged separately.
+export function localizeLines(lines, lang) {
+  return lines.map(line => {
+    const svc = line.service_id && line.service_id !== 'custom'
+      ? [...SERVICES, ...BUSINESS_SERVICES].find(x => x.id === line.service_id) : null
+    if (!svc) return line
+    const want = catalogText(svc, lang)
+    const out = { ...line }
+    if ([svc.name, svc.nameFr].includes(line.service_name)) out.service_name = want.service_name
+    if ([svc.description, svc.descriptionFr].includes(line.description)) out.description = want.description
+    return out
+  })
+}
+
+@@@ END
+
+@@@ FILE: src/lib/taxNumbers.js
+@@@ FIND
+// GST/HST and QST registration numbers of the AIWithRobert master corp (both brands bill under it).
+// Since 2026-12-03 they are typed on the app's Tax settings page (stored in invoice_settings) and a copy is kept on each
+@@@ REPLACE
+// GST/HST and QST registration numbers of the sole proprietorship (one legal person, both brands).
+// Since 2026-12-03 they are typed on the app's Tax settings page (stored in invoice_settings) and a copy is kept on each
+@@@ END
+
+@@@ FILE: src/lib/taxSettings.js
+@@@ FIND
+export function numbersFor(s, brand) {
+  return s.shared ? s.nums.shared : (s.nums[brand === 'business' ? 'business' : 'seniors'])
+}
+@@@ REPLACE
+export function numbersFor(s, brand) {
+  if (s.shared) return s.nums.shared
+  if (brand === 'hub') return { gst: '', qst: '' }   // separate sets exist only for the two businesses
+  return s.nums[brand === 'business' ? 'business' : 'seniors']
+}
+@@@ END
+@@@ FIND
+  const { data, error } = await supabase.from('invoice_settings').select(COLS).eq('id', 1).maybeSingle()
+  if (error || !data) return NO_TAX_SETTINGS
+  return {
+@@@ REPLACE
+  const { data, error } = await supabase.from('invoice_settings').select(COLS).eq('id', 1).maybeSingle()
+  if (error) return { ...NO_TAX_SETTINGS, failed: true }
+  if (!data) return NO_TAX_SETTINGS
+  return {
+@@@ END
+
+@@@ NEW FILE: docs/business-profiles.md
+# Business profiles
+
+## Idea
+- `invoices.brand` = the look, service catalog and number series (seniors, business, hub).
+- A **business profile** = who sends the invoice. Profiles link to a **legal entity** (owner name, NEQ, address,
+  tax status). Profiles of the same person share one entity, so those facts are typed once. Another entity starts
+  blank: nothing is copied into it.
+- Your own (primary) entity's GST/QST registration stays on the Tax settings page.
+- Not registered = small supplier: new and draft invoices cannot charge or show GST/QST.
+- NEQ is checked for 10 digits only. While blank the app shows "NEQ pending"; clients see nothing.
+- Tax Summary and Expenses do not split by legal entity. Look at that before invoicing for a second entity.
+
+## History
+- Leaving Draft (or being emailed) freezes the sender, profile, language and brand. Going back to Draft does not
+  unfreeze them. Lines and totals can still be edited by hand, as before.
+- Invoices without a profile keep the old look, with the address and phone typed under "Invoices made before
+  profiles" (lock them once checked). Old records never recorded the sender, so nothing is backfilled.
+
+## Database contract (applied by the Supabase AI assistant, before the app)
+| Object | What the app needs |
+|---|---|
+| `legal_entities`, `business_profiles` | select, insert, update for signed-in accounts with app `invoicing`; nothing for anon; no delete |
+| `invoices.profile_id`, `.issuer_snapshot`, `.issuer_locked` | set by the app (`profile_id` only) and by the freeze trigger |
+| `invoices` policy | accounts with app `invoicing` only |
+| `invoice_settings.legacy_address`, `.legacy_phone`, `.legacy_locked` | locked values cannot change |
+| `invoice_issuer_for(p_id uuid)` | RPC used by the signed-in app |
+| `invoice_public_v.issuer` | what a client link receives |
+
+Sender fields a client can receive: brand, operating_name, legal_name_en/fr, display_mode, tagline_en/fr,
+footer_en/fr, website, email, phone, owner_name, neq, address_line, city, province, postal_code, country
+(old invoices: address and phone only). Never: private_notes, filing_reference, entity label, tax settings.
+
+`supabase/schema.sql` does not include this step yet.
+
+## Rollback
+1. Revert the robot's commit on GitHub (the app goes back to how it was).
+2. In the Supabase AI assistant: remove the freeze trigger and restore the earlier `invoices` policy if needed.
+   Leave the new tables and columns in place; the old app ignores them. Hub invoices would look like Seniors ones.
+
+## French wording
+Service names and descriptions: `nameFr` / `descriptionFr` in `src/lib/services.js`. Choosing a service fills the
+line in the invoice language; switching language changes only text still equal to the catalog. Typed text,
+notes and existing invoices are never translated.
+@@@ END
+
+@@@ NEW FILE: scripts/check_profiles.mjs
+// Business profiles: NEQ, display names, NEQ hidden while pending, tax status per legal entity, French catalog
+// wording that never overwrites typed text, matching EN/FR keys, and no street address or phone in the code.
+// Run: node scripts/check_profiles.mjs   (made-up data only)
+import { readFileSync, readdirSync } from 'node:fs'
+import { neqProblem, neqPending, legalNames, issuerView, taxStatus, activationProblems, pickProfile, LEGACY_ISSUER } from '../src/lib/issuer.js'
+import { SERVICES, BUSINESS_SERVICES, localizeLines, catalogText, getServices } from '../src/lib/services.js'
+import { STRING_KEYS } from '../src/lib/i18n.js'
+
+const bad = []
+const eq = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
+
+eq('blank NEQ allowed', neqProblem(''), '')
+eq('10 digits', neqProblem('1111 111111'), '')
+eq('9 digits refused', !!neqProblem('111111111'), true)
+eq('letters refused', !!neqProblem('11111111AB'), true)
+eq('pending when blank', neqPending({ neq: null }), true)
+eq('not pending', neqPending({ neq: '1111111111' }), false)
+
+const names = { legal_name_fr: 'Entreprise Exemple', legal_name_en: 'Example Business' }
+eq('stacked', legalNames({ ...names, display_mode: 'bilingual_stacked' }), ['Entreprise Exemple', 'Example Business'])
+eq('fr with en', legalNames({ ...names, display_mode: 'fr_with_en_equiv' }), ['Entreprise Exemple (Example Business)'])
+eq('fr only', legalNames({ ...names, display_mode: 'fr_only' }), ['Entreprise Exemple'])
+eq('en only', legalNames({ ...names, display_mode: 'en_only' }), ['Example Business'])
+
+const brand = { id: 'seniors', name: 'AI With Robert', tagline: 'T', taglineFr: 'Tf', website: 'example.test' }
+const issuer = { v: 1, operating_name: 'Example', owner_name: 'Personne Test', neq: null, address_line: '1 rue Exemple', city: 'Ville', province: 'QC', postal_code: 'A1A 1A1', country: 'CA', private_notes: 'SECRET' }
+const pending = issuerView(issuer, brand, 'fr', 'a@example.test')
+eq('pending NEQ never printed', JSON.stringify(pending).includes('NEQ'), false)
+eq('private field never carried', JSON.stringify(pending).includes('SECRET'), false)
+eq('address line', pending.address, '1 rue Exemple, Ville, QC  A1A 1A1')
+eq('owner FR', pending.owner, 'Exploitée par Personne Test')
+eq('NEQ FR', issuerView({ ...issuer, neq: '1111111111' }, brand, 'fr', '').neq, 'NEQ : 1111111111')
+eq('NEQ EN', issuerView({ ...issuer, neq: '1111111111' }, brand, 'en', '').neq, 'NEQ: 1111111111')
+eq('subtitle FR', pending.forLine, 'pour aînés')
+eq('hub has no subtitle', issuerView(issuer, { ...brand, id: 'hub' }, 'fr', '').forLine, '')
+const old = issuerView(LEGACY_ISSUER, brand, 'en', 'a@example.test')
+eq('old invoice look', [old.legacy, old.title, old.tagline, old.neq, old.owner], [true, ['AI With Robert'], 'T', '', ''])
+
+const tax = { registered: true, show: true, shared: true, nums: { shared: { gst: '111111111 RT0001', qst: '' }, seniors: {}, business: {} } }
+eq('primary uses Tax settings', taxStatus({ entity: { is_primary: true }, taxSettings: tax, brandId: 'hub' }).nums.gst, '111111111 RT0001')
+eq('other entity borrows nothing', taxStatus({ entity: { is_primary: false }, taxSettings: tax, brandId: 'seniors' }), { registered: false, show: true, nums: { gst: '', qst: '' } })
+eq('hub has no separate set', taxStatus({ entity: null, taxSettings: { ...tax, shared: false }, brandId: 'hub' }).nums.gst, '')
+
+eq('activation needs address', activationProblems({ operating_name: 'x', email: 'a@b.c' }, { owner_name: 'y' }).includes('street address'), true)
+const list = [{ id: 1, brand: 'hub', active: true, is_default: true }, { id: 2, brand: 'seniors', active: true }, { id: 3, brand: 'business', active: false }]
+eq('default profile', pickProfile(list).id, 1)
+eq('brand profile', pickProfile(list, 'seniors').id, 2)
+eq('inactive ignored', pickProfile(list, 'business'), null)
+
+const all = [...SERVICES, ...BUSINESS_SERVICES]
+eq('every catalog item has French', all.filter(s => !s.nameFr || (s.description && !s.descriptionFr)).map(s => s.id), [])
+eq('hub catalog has both, custom once', getServices('hub').length, SERVICES.length + BUSINESS_SERVICES.length)
+const svc = SERVICES[0]
+const line = { service_id: svc.id, ...catalogText(svc, 'en') }
+eq('default text follows to French', localizeLines([line], 'fr')[0].service_name, svc.nameFr)
+eq('and back', localizeLines(localizeLines([line], 'fr'), 'en')[0].description, svc.description)
+eq('typed text kept', localizeLines([{ ...line, description: 'My own words' }], 'fr')[0].description, 'My own words')
+eq('custom line untouched', localizeLines([{ service_id: 'custom', service_name: 'Custom Service' }], 'fr')[0].service_name, 'Custom Service')
+
+eq('EN and FR wording have the same keys', [...STRING_KEYS.en].sort(), [...STRING_KEYS.fr].sort())
+
+// The repo is public: no Canadian postal code or (514)-style phone number in app code.
+const root = new URL('../src/', import.meta.url)
+for (const dir of ['lib/', 'components/']) {
+  for (const f of readdirSync(new URL(dir, root))) {
+    const text = readFileSync(new URL(dir + f, root), 'utf8')
+    if (/\bH\d[A-Z] ?\d[A-Z]\d\b/.test(text) && !/placeholder="H3Z 2Y7"/.test(text)) bad.push(`postal code typed in src/${dir}${f}`)
+    if (/\(\d{3}\) ?\d{3}-\d{4}/.test(text)) bad.push(`phone number typed in src/${dir}${f}`)
+  }
+}
+
+if (bad.length) { console.log('PROBLEMS:\n - ' + bad.join('\n - ')); process.exit(1) }
+console.log('OK: business profiles, NEQ, names, tax status and catalog wording behave as expected')
+@@@ END
+
+@@@ NEW FILE: src/components/IssuerHeader.jsx
+// The coloured header of an on-screen invoice (client page and the app's own view).
+export default function IssuerHeader({ brand, who, heading, number }) {
+  const soft = { fontSize: 11, opacity: .75, overflowWrap: 'anywhere' }
+  return (
+    <div style={{ background: brand.navy, borderBottom: `4px solid ${brand.accent}`, padding: '20px 18px', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: '1 1 220px' }}>
+        {brand.logo && <img src={brand.logo} alt="" style={{ height: 44, width: 44, flexShrink: 0, background: 'white', borderRadius: 8, padding: 3, objectFit: 'contain' }} onError={e => e.target.style.display = 'none'} />}
+        <div style={{ color: 'white', minWidth: 0 }}>
+          {who.title.map(line => (
+            <div key={line} style={{ fontFamily: "'Playfair Display', serif", fontSize: who.title.length > 1 ? 15 : 18, fontWeight: 700, overflowWrap: 'anywhere' }}>{line}</div>
+          ))}
+          {who.sub && <div style={{ fontSize: 13 }}>{who.sub}</div>}
+          {who.forLine && <div style={{ fontSize: 15, fontWeight: 700, color: brand.accent, marginTop: 1, marginBottom: 3 }}>{who.forLine}</div>}
+          {!who.legacy && who.tagline && <div style={soft}>{who.tagline}</div>}
+          {!who.legacy && who.address && <div style={soft}>{who.address}</div>}
+          <div style={soft}>{[who.email, who.phone].filter(Boolean).join(' · ')}</div>
+          <div style={soft}>{who.website}</div>
+          {who.ident && <div style={{ ...soft, opacity: 1, fontWeight: 700 }}>{who.ident}</div>}
+        </div>
+      </div>
+      <div style={{ textAlign: 'right', color: 'white', marginLeft: 'auto' }}>
+        <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: 1 }}>{heading}</div>
+        <div style={{ fontFamily: 'monospace', fontSize: 12, opacity: .8 }}>{number}</div>
+      </div>
+    </div>
+  )
+}
+@@@ END
+
+@@@ NEW FILE: src/components/Profiles.jsx
+// Business Profiles (Settings): who your invoices are from. Real names, address, NEQ and notes are typed here and
+// stored privately in the database. Nothing on this page is ever written into the code.
+import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
+import Navbar from './Navbar'
+import { BRANDS } from '../lib/brands'
+import { DISPLAY_MODES, neqPending, neqProblem, activationProblems, legalNames } from '../lib/issuer'
+import { fetchProfiles, saveEntity, saveProfile, fetchLegacyContact, saveLegacyContact } from '../lib/profiles'
+
+const NEW_ENTITY = { label: '', owner_name: '', neq: '', address_line: '', city: '', province: 'QC', postal_code: '', country: 'CA', private_notes: '', filing_reference: '', tax_registered: false, gst_number: '', qst_number: '' }
+const newProfile = entity => ({ entity_id: entity?.id || '', brand: 'seniors', label: '', operating_name: 'AI With Robert', legal_name_en: '', legal_name_fr: '', tagline_en: '', tagline_fr: '', footer_en: '', footer_fr: '', website: '', email: 'invoices@aiwithrobert.com', phone: '', display_mode: 'bilingual_stacked', active: false, is_default: false })
+
+function Field({ label, value, onChange, hint, type = 'text', ...rest }) {
+  return (
+    <div className="form-group">
+      <label className="form-label">{label}
+        <input className="form-control" type={type} value={value || ''} onChange={e => onChange(e.target.value)} autoComplete="off" style={{ marginTop: 4 }} {...rest} />
+      </label>
+      {hint && <div style={{ fontSize: 14, color: 'var(--muted)' }}>{hint}</div>}
+    </div>
+  )
+}
+
+function Check({ label, checked, onChange, disabled }) {
+  return (
+    <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontWeight: 600, marginBottom: 12 }}>
+      <input type="checkbox" checked={!!checked} disabled={disabled} onChange={e => onChange(e.target.checked)} />
+      {label}
+    </label>
+  )
+}
+
+export default function Profiles({ session }) {
+  const [book, setBook] = useState(null)
+  const [legacy, setLegacy] = useState(null)
+  const [edit, setEdit] = useState(null)     // { kind: 'entity' | 'profile', row }
+  const [msg, setMsg] = useState({ text: '', ok: true })
+  const [saving, setSaving] = useState(false)
+
+  async function load() {
+    const [b, l] = await Promise.all([fetchProfiles(), fetchLegacyContact()])
+    setBook(b); setLegacy(l)
+  }
+  useEffect(() => { load() }, [])
+
+  const set = key => value => setEdit(prev => ({ ...prev, row: { ...prev.row, [key]: value } }))
+  const open = (kind, row) => { setMsg({ text: '', ok: true }); setEdit({ kind, row: { ...row } }); window.scrollTo(0, 0) }
+
+  async function done(result, text) {
+    setSaving(false)
+    if (result.error) { setMsg({ text: result.error, ok: false }); return }
+    await load()
+    setEdit(null)
+    setMsg({ text, ok: true })
+  }
+
+  async function submit(e) {
+    e.preventDefault()
+    const { kind, row } = edit
+    if (kind === 'profile' && row.active) {
+      const missing = activationProblems(row, book.entities.find(x => x.id === row.entity_id))
+      if (missing.length) { setMsg({ text: `Before turning this profile on, fill in: ${missing.join(', ')}.`, ok: false }); return }
+    }
+    if (kind === 'profile' && !row.entity_id) { setMsg({ text: 'Choose who this profile belongs to.', ok: false }); return }
+    setSaving(true)
+    await done(kind === 'entity' ? await saveEntity(row) : await saveProfile(row), 'Saved. Issued invoices are not changed.')
+  }
+
+  async function submitLegacy(e) {
+    e.preventDefault()
+    if (legacy.locked && !window.confirm('Lock the address and phone for old invoices? They cannot be changed here afterwards.')) return
+    setSaving(true)
+    const result = await saveLegacyContact(legacy)
+    setSaving(false)
+    if (result.error) { setMsg({ text: result.error, ok: false }); return }
+    await load()
+    setMsg({ text: 'Saved for old invoices.', ok: true })
+  }
+
+  const row = edit?.row
+  const wasLocked = legacy?.lockedOnLoad
+
+  return (
+    <>
+      <Navbar session={session} />
+      <div className="container" style={{ maxWidth: 640, margin: '0 auto', padding: '24px 16px 110px' }}>
+        <h1 style={{ fontSize: 24, fontWeight: 700, color: 'var(--navy)', margin: '0 0 4px' }}>Business profiles</h1>
+        <p style={{ margin: '0 0 16px', color: 'var(--muted)', fontSize: 15 }}>Who your invoices are from. <Link to="/tax-settings">Tax settings</Link></p>
+        {msg.text && <div className={`alert alert-${msg.ok ? 'success' : 'error'}`}>{msg.text}</div>}
+
+        {!book ? <div className="spinner" /> : !book.available ? (
+          <div className="alert alert-error">{book.error || 'The database step for business profiles has not been done yet.'}</div>
+        ) : edit ? (
+          <form onSubmit={submit} className="card" style={{ padding: 18 }}>
+            {edit.kind === 'entity' ? <>
+              <h2 style={{ fontSize: 18, marginTop: 0 }}>{row.is_primary ? 'My legal details' : 'Another legal entity'}</h2>
+              <Field label="Short name (only you see it)" value={row.label} onChange={set('label')} required />
+              <Field label="Legal owner name" value={row.owner_name} onChange={set('owner_name')} hint="Printed as Operated by / Exploitée par." />
+              <Field label="NEQ (10 digits)" value={row.neq} onChange={set('neq')} inputMode="numeric"
+                hint={neqProblem(row.neq) || (neqPending(row) ? 'NEQ pending: only you see this. Documents show nothing until you enter it.' : 'Format looks right. This does not prove it was issued.')} />
+              <Field label="Street address" value={row.address_line} onChange={set('address_line')} />
+              <Field label="City" value={row.city} onChange={set('city')} />
+              <Field label="Province" value={row.province} onChange={set('province')} />
+              <Field label="Postal code" value={row.postal_code} onChange={set('postal_code')} />
+              <Field label="Country" value={row.country} onChange={set('country')} />
+              <Field label="Private notes (never printed or sent)" value={row.private_notes} onChange={set('private_notes')} />
+              <Field label="Filing or receipt reference (private)" value={row.filing_reference} onChange={set('filing_reference')} />
+              {row.is_primary
+                ? <p style={{ fontSize: 15, color: 'var(--muted)' }}>Your GST/QST registration stays on the Tax settings page.</p>
+                : <>
+                    <Check label="This entity is registered for GST/QST" checked={row.tax_registered} onChange={set('tax_registered')} />
+                    {row.tax_registered && <>
+                      <Field label="GST/HST number" value={row.gst_number} onChange={set('gst_number')} />
+                      <Field label="QST number" value={row.qst_number} onChange={set('qst_number')} />
+                    </>}
+                  </>}
+            </> : <>
+              <h2 style={{ fontSize: 18, marginTop: 0 }}>{row.id ? 'Edit profile' : 'New profile'}</h2>
+              <Field label="Button name (only you see it)" value={row.label} onChange={set('label')} required />
+              <div className="form-group">
+                <label className="form-label">Belongs to
+                  <select className="form-control" value={row.entity_id} onChange={e => set('entity_id')(e.target.value)} style={{ marginTop: 4 }}>
+                    <option value="">Choose…</option>
+                    {book.entities.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="form-group">
+                <label className="form-label">Look and number series
+                  <select className="form-control" value={row.brand} disabled={!!row.id} onChange={e => set('brand')(e.target.value)} style={{ marginTop: 4 }}>
+                    {Object.values(BRANDS).map(b => <option key={b.id} value={b.id}>{b.label} ({b.numberPrefix}…)</option>)}
+                  </select>
+                </label>
+              </div>
+              <Field label="Operating name" value={row.operating_name} onChange={set('operating_name')} />
+              <Field label="Legal name, French" value={row.legal_name_fr} onChange={set('legal_name_fr')} hint="Leave both legal names blank to show only the operating name." />
+              <Field label="Legal name, English" value={row.legal_name_en} onChange={set('legal_name_en')} />
+              <div className="form-group">
+                <label className="form-label">How the legal name shows
+                  <select className="form-control" value={row.display_mode} onChange={e => set('display_mode')(e.target.value)} style={{ marginTop: 4 }}>
+                    {DISPLAY_MODES.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+                  </select>
+                </label>
+                <div style={{ fontSize: 14, color: 'var(--muted)', whiteSpace: 'pre-line' }}>{legalNames(row).join('\n')}</div>
+              </div>
+              <Field label="Tagline, French" value={row.tagline_fr} onChange={set('tagline_fr')} />
+              <Field label="Tagline, English" value={row.tagline_en} onChange={set('tagline_en')} />
+              <Field label="Footer note, French" value={row.footer_fr} onChange={set('footer_fr')} />
+              <Field label="Footer note, English" value={row.footer_en} onChange={set('footer_en')} />
+              <Field label="Website" value={row.website} onChange={set('website')} />
+              <Field label="Email on documents" type="email" value={row.email} onChange={set('email')} />
+              <Field label="Phone on documents" type="tel" value={row.phone} onChange={set('phone')} />
+              <Check label="Active (can be used on new invoices)" checked={row.active} onChange={v => setEdit(p => ({ ...p, row: { ...p.row, active: v, is_default: v && p.row.is_default } }))} />
+              <Check label="Default for new invoices" checked={row.is_default} disabled={!row.active} onChange={set('is_default')} />
+            </>}
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn btn-primary" disabled={saving} style={{ flex: 1 }}>{saving ? 'Saving…' : 'Save'}</button>
+              <button type="button" className="btn btn-ghost" onClick={() => setEdit(null)}>Cancel</button>
+            </div>
+          </form>
+        ) : <>
+          {book.entities.map(x => (
+            <div key={x.id} className="card" style={{ padding: 16, marginBottom: 10 }}>
+              <strong>{x.is_primary ? 'My legal details' : x.label}</strong>
+              <div style={{ fontSize: 15, color: 'var(--muted)', margin: '4px 0 10px' }}>
+                {x.owner_name || 'Owner name not entered'} · {neqPending(x) ? 'NEQ pending' : `NEQ ${x.neq}`} · {x.address_line ? 'address entered' : 'no address yet'}
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => open('entity', x)}>Edit</button>
+            </div>
+          ))}
+          <h2 style={{ fontSize: 18 }}>Profiles</h2>
+          {book.profiles.map(p => (
+            <div key={p.id} className="card" style={{ padding: 16, marginBottom: 10, borderLeft: `4px solid ${BRANDS[p.brand]?.accent}` }}>
+              <strong>{p.label}</strong>
+              <div style={{ fontSize: 15, color: 'var(--muted)', margin: '4px 0 10px' }}>
+                {p.active ? 'Active' : 'Off'}{p.is_default ? ' · Default' : ''} · {BRANDS[p.brand]?.numberPrefix}…
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => open('profile', p)}>Edit</button>
+            </div>
+          ))}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 20 }}>
+            <button type="button" className="btn btn-navy btn-sm" onClick={() => open('profile', newProfile(book.entities.find(x => x.is_primary)))}>Add profile</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => open('entity', NEW_ENTITY)}>Add another legal entity</button>
+          </div>
+
+          {legacy && (
+            <form onSubmit={submitLegacy} className="card" style={{ padding: 16 }}>
+              <strong>Invoices made before profiles</strong>
+              <p style={{ fontSize: 15, color: 'var(--muted)' }}>Type the address and phone they have always shown, check them, then lock.</p>
+              <Field label="Address as printed" value={legacy.address} disabled={wasLocked} onChange={v => setLegacy({ ...legacy, address: v })} />
+              <Field label="Phone as printed" value={legacy.phone} disabled={wasLocked} onChange={v => setLegacy({ ...legacy, phone: v })} />
+              {wasLocked ? <p style={{ fontWeight: 600 }}>Locked.</p> : <>
+                <Check label="Lock these permanently" checked={legacy.locked} onChange={v => setLegacy({ ...legacy, locked: v })} />
+                <button className="btn btn-primary" disabled={saving}>Save</button>
+              </>}
+            </form>
+          )}
+        </>}
+      </div>
+    </>
+  )
+}
+@@@ END
+
+@@@ NEW FILE: src/lib/issuer.js
+// Who an invoice is from: business profiles, NEQ, display names, tax status. Pure functions (no browser or
+// database) so scripts/check_profiles.mjs can test them.
+//
+// An "issuer" is the small object the database returns for an invoice (function invoice_issuer):
+//   { legacy: true, address, phone }                       invoices made without a business profile
+//   { v: 1, brand, operating_name, legal_name_en/fr, display_mode, tagline_en/fr, footer_en/fr, website, email,
+//     phone, owner_name, neq, address_line, city, province, postal_code, country }
+// For an issued invoice it is the frozen copy (invoices.issuer_snapshot). Private entity fields are never in it.
+import { t, langOf } from './i18n.js'
+
+export const DISPLAY_MODES = [
+  { id: 'bilingual_stacked', label: 'French above English' },
+  { id: 'fr_with_en_equiv', label: 'French (English)' },
+  { id: 'fr_only', label: 'French only' },
+  { id: 'en_only', label: 'English only' },
+]
+export const LEGACY_ISSUER = { legacy: true, address: '', phone: '' }
+
+const s = v => String(v ?? '').trim()
+
+// NEQ: 10 digits. A format check only, not proof that the Registraire issued it.
+export const normalizeNeq = v => s(v).replace(/[\s-]/g, '')
+export function neqProblem(v) {
+  const n = normalizeNeq(v)
+  return !n || /^\d{10}$/.test(n) ? '' : 'A NEQ has exactly 10 digits. Leave it blank until you receive it.'
+}
+export const neqPending = entity => !/^\d{10}$/.test(normalizeNeq(entity?.neq))
+
+// The legal name line(s) for a profile, following its display mode (independent of the invoice language).
+export function legalNames(issuer) {
+  const fr = s(issuer?.legal_name_fr), en = s(issuer?.legal_name_en)
+  const mode = issuer?.display_mode || 'bilingual_stacked'
+  if (mode === 'fr_only') return [fr || en].filter(Boolean)
+  if (mode === 'en_only') return [en || fr].filter(Boolean)
+  if (!fr || !en || fr === en) return [fr || en].filter(Boolean)
+  return mode === 'fr_with_en_equiv' ? [`${fr} (${en})`] : [fr, en]
+}
+
+export function addressText(i) {
+  if (i?.legacy) return s(i.address)
+  const region = [s(i?.province), s(i?.postal_code)].filter(Boolean).join('  ')
+  const country = s(i?.country) && !['CA', 'CANADA'].includes(s(i.country).toUpperCase()) ? s(i.country) : ''
+  return [s(i?.address_line), s(i?.city), region, country].filter(Boolean).join(', ')
+}
+
+// Everything a document prints about its sender, in the invoice's language. `brand` is the BRANDS entry
+// (colours, logo, number series); `contactEmail` is the shared public invoicing address.
+export function issuerView(issuer, brand, lang, contactEmail) {
+  const l = langOf(lang)
+  const forLine = brand.id === 'hub' ? '' : t(l, `for_${brand.id}`)
+  if (!issuer || issuer.legacy) {
+    return {
+      legacy: true, name: brand.name, title: [brand.name], sub: '', forLine,
+      tagline: l === 'fr' ? brand.taglineFr : brand.tagline,
+      address: s(issuer?.address), phone: s(issuer?.phone), email: contactEmail, website: brand.website,
+      neq: '', owner: '', ident: '', footerNote: '',
+    }
+  }
+  const name = s(issuer.operating_name) || brand.name
+  const names = legalNames(issuer)
+  const title = names.length ? names : [name]
+  const neqDigits = normalizeNeq(issuer.neq)
+  const neq = /^\d{10}$/.test(neqDigits) ? t(l, 'neq', { num: neqDigits }) : ''
+  const owner = s(issuer.owner_name) ? t(l, 'operatedBy', { name: s(issuer.owner_name) }) : ''
+  return {
+    legacy: false, name, title,
+    sub: title.some(x => x.toLowerCase().includes(name.toLowerCase())) ? '' : name,
+    forLine,
+    tagline: s(l === 'fr' ? issuer.tagline_fr : issuer.tagline_en),
+    address: addressText(issuer), phone: s(issuer.phone), email: s(issuer.email) || contactEmail,
+    website: s(issuer.website), neq, owner,
+    ident: [neq, owner].filter(Boolean).join('  ·  '),
+    footerNote: s(l === 'fr' ? issuer.footer_fr : issuer.footer_en),
+  }
+}
+
+// Tax status belongs to the legal entity. The primary entity (you) uses the Tax Settings page; any other
+// entity has its own switch and numbers, so nothing is ever borrowed across entities.
+export function taxStatus({ entity, taxSettings, brandId }) {
+  if (!entity || entity.is_primary) {
+    const n = taxSettings.shared ? taxSettings.nums.shared
+      : (brandId === 'hub' ? { gst: '', qst: '' } : taxSettings.nums[brandId === 'business' ? 'business' : 'seniors'])
+    return { registered: !!taxSettings.registered, show: taxSettings.show !== false, nums: n }
+  }
+  return { registered: !!entity.tax_registered, show: true, nums: { gst: s(entity.gst_number), qst: s(entity.qst_number) } }
+}
+
+// What must be filled in before a profile may be used on invoices.
+export function activationProblems(profile, entity) {
+  const missing = []
+  if (!s(entity?.owner_name)) missing.push('legal owner name')
+  if (!s(entity?.address_line)) missing.push('street address')
+  if (!s(entity?.city)) missing.push('city')
+  if (!s(entity?.province)) missing.push('province')
+  if (!s(entity?.postal_code)) missing.push('postal code')
+  if (!s(profile?.operating_name)) missing.push('operating name')
+  if (!s(profile?.email)) missing.push('email')
+  return missing
+}
+
+// The profile a new invoice starts with: the default when no business was asked for, else the active profile
+// of that business (the default one first). null = no profile set up yet, so the old look is used.
+export function pickProfile(profiles, brandId) {
+  const active = (profiles || []).filter(p => p.active)
+  if (!brandId) return active.find(p => p.is_default) || null
+  const same = active.filter(p => p.brand === brandId)
+  return same.find(p => p.is_default) || same[0] || null
+}
+@@@ END
+
+@@@ NEW FILE: src/lib/profiles.js
+// Reading and saving business profiles (tables legal_entities, business_profiles; access: invoicing app only).
+import { supabase } from './supabase'
+import { LEGACY_ISSUER, normalizeNeq, neqProblem } from './issuer'
+import { taxNumbersProblem } from './taxNumbers'
+
+// "The database step has not been done yet" (missing table or function), as opposed to a passing error.
+const notInstalled = e => !!e && (['42P01', '42883', 'PGRST202', 'PGRST205'].includes(e.code) || /does not exist|could not find/i.test(e.message || ''))
+
+export async function fetchProfiles() {
+  const [p, e] = await Promise.all([
+    supabase.from('business_profiles').select('*').order('created_at', { ascending: true }),
+    supabase.from('legal_entities').select('*').order('created_at', { ascending: true }),
+  ])
+  const error = p.error || e.error
+  if (error) return { available: false, error: notInstalled(error) ? '' : error.message, profiles: [], entities: [] }
+  return { available: true, error: '', profiles: p.data || [], entities: e.data || [] }
+}
+
+// Who a saved invoice is from. Throws on a passing error so a document is never made with the wrong sender.
+export async function fetchIssuer(invoiceId) {
+  const { data, error } = await supabase.rpc('invoice_issuer_for', { p_id: invoiceId })
+  if (error) {
+    if (notInstalled(error)) return LEGACY_ISSUER
+    throw new Error('Could not load the sender details: ' + error.message)
+  }
+  return data || LEGACY_ISSUER
+}
+
+const clean = (row, keys) => Object.fromEntries(keys.map(k => [k, typeof row[k] === 'string' ? row[k].trim() : row[k]]))
+const ENTITY_KEYS = ['label', 'owner_name', 'neq', 'address_line', 'city', 'province', 'postal_code', 'country', 'private_notes', 'filing_reference', 'tax_registered', 'gst_number', 'qst_number']
+export const PROFILE_KEYS = ['entity_id', 'brand', 'label', 'operating_name', 'legal_name_en', 'legal_name_fr', 'tagline_en', 'tagline_fr', 'footer_en', 'footer_fr', 'website', 'email', 'phone', 'display_mode', 'active', 'is_default']
+
+export async function saveEntity(entity) {
+  const problem = neqProblem(entity.neq) || (!entity.is_primary && taxNumbersProblem({ gst: entity.gst_number || '', qst: entity.qst_number || '' }))
+  if (problem) return { error: problem }
+  if (!entity.is_primary && entity.tax_registered && !String(entity.gst_number || '').trim()) return { error: 'Enter the GST/HST number before turning tax on.' }
+  const row = clean(entity, ENTITY_KEYS)
+  row.neq = normalizeNeq(row.neq) || null
+  row.updated_at = new Date().toISOString()
+  const q = entity.id
+    ? supabase.from('legal_entities').update(row).eq('id', entity.id)
+    : supabase.from('legal_entities').insert([row])
+  const { error } = await q
+  return { error: error ? error.message : '' }
+}
+
+export async function saveProfile(profile) {
+  const row = clean(profile, PROFILE_KEYS)
+  row.updated_at = new Date().toISOString()
+  if (!row.active) row.is_default = false
+  // Only one default is allowed, so clear the old one first.
+  if (row.is_default) {
+    const q = supabase.from('business_profiles').update({ is_default: false }).eq('is_default', true)
+    const { error } = await q
+    if (error) return { error: error.message }
+  }
+  const { error } = profile.id
+    ? await supabase.from('business_profiles').update(row).eq('id', profile.id)
+    : await supabase.from('business_profiles').insert([row])
+  return { error: error ? error.message : '' }
+}
+
+// Address and phone printed on invoices made before profiles existed. Locking makes them permanent.
+export async function fetchLegacyContact() {
+  const { data, error } = await supabase.from('invoice_settings').select('legacy_address, legacy_phone, legacy_locked').eq('id', 1).maybeSingle()
+  if (error) return null
+  return { address: data?.legacy_address || '', phone: data?.legacy_phone || '', locked: !!data?.legacy_locked, lockedOnLoad: !!data?.legacy_locked }
+}
+export async function saveLegacyContact(c) {
+  if (c.locked && !c.address.trim()) return { error: 'Enter the address before locking it.' }
+  const { error } = await supabase.from('invoice_settings').upsert({ id: 1, legacy_address: c.address.trim(), legacy_phone: c.phone.trim(), legacy_locked: c.locked })
+  return { error: error ? error.message : '' }
+}
+@@@ END
