@@ -151,7 +151,7 @@ export default function Dashboard() {
 
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [brandView, setBrandView]     = useState(() => {
-    try { const v = localStorage.getItem('dashboardBrandView'); return ['all', ...BRAND_LIST.map(b => b.id)].includes(v) ? v : 'all' } catch { return 'all' }
+    try { const v = localStorage.getItem('dashboardBrandView'); return ['all', ...Object.keys(BRANDS)].includes(v) ? v : 'all' } catch { return 'all' }
   })
   const [sendLog, setSendLog]       = useState([])
   const [search, setSearch]           = useState('')
@@ -276,10 +276,12 @@ export default function Dashboard() {
 
   const overdueList = brandInvoices.filter(i => daysOverdue(i) > 0)
   const repeatList = brandInvoices.filter(i => dueForRepeat(i, todayET()))
+  // The hub gets a tab and a breakdown line once it has an invoice.
+  const shownBrands = invoices.some(i => i.brand === 'hub') ? [...BRAND_LIST, BRANDS.hub] : BRAND_LIST
   const viewStats = summarize(brandInvoices)
   const totalRevenue = viewStats.collected
   const outstanding  = viewStats.outstanding
-  const perBrand = BRAND_LIST.map(b => ({ brand: b, ...summarize(invoices.filter(i => brandOf(i).id === b.id)) }))
+  const perBrand = shownBrands.map(b => ({ brand: b, ...summarize(invoices.filter(i => brandOf(i).id === b.id)) }))
 
   const emailsUsed = (() => {
     const nowET        = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Toronto' }))
@@ -326,7 +328,7 @@ export default function Dashboard() {
       <div className="main-content">
 
         <div className="brand-switch" role="tablist" aria-label="Business view">
-          {[{ id: 'all', label: 'Both', sub: 'All invoices', count: invoices.length }, ...BRAND_LIST.map(b => ({ id: b.id, label: b.label, sub: b.website, count: invoices.filter(i => brandOf(i).id === b.id).length, brand: b }))].map(t => (
+          {[{ id: 'all', label: 'Both', sub: 'All invoices', count: invoices.length }, ...shownBrands.map(b => ({ id: b.id, label: b.label, sub: b.website, count: invoices.filter(i => brandOf(i).id === b.id).length, brand: b }))].map(t => (
             <button
               key={t.id}
               role="tab"
@@ -342,7 +344,7 @@ export default function Dashboard() {
         </div>
 
         <div className="brand-hero">
-          {brandView !== 'all' && <img src={BRANDS[brandView].logo} alt="" className="brand-hero-logo" />}
+          {brandView !== 'all' && BRANDS[brandView].logo && <img src={BRANDS[brandView].logo} alt="" className="brand-hero-logo" />}
           <div className="brand-hero-text">
             <h1>{brandView === 'all' ? 'Both businesses' : `AI With Robert · ${BRANDS[brandView].label}`}</h1>
             <p>{brandView === 'all' ? 'Seniors training and Business consulting, side by side' : BRANDS[brandView].tagline}</p>

@@ -1,3 +1,6 @@
+// The business-profile checks run here too, so the change-file robot and the weekly Checks workflow cover them.
+await import('./check_profiles.mjs')
+
 // Checks due dates / overdue and the accountant CSV. Run: node scripts/check_due_and_export.mjs
 import { readFileSync } from 'node:fs'
 const load = f => readFileSync(new URL('../src/lib/' + f, import.meta.url), 'utf8')

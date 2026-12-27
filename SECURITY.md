@@ -5,6 +5,12 @@ Scope: this app and the `public.invoices` table in Supabase project
 `etf_*`, `job_*` and `survey_responses` is tracked elsewhere and is deliberately
 not covered here.
 
+## Business profiles (2026-12)
+
+`legal_entities`, `business_profiles` and `invoices` are limited to accounts with the `invoicing` app
+(`has_app_access`). Clients receive only the sender fields listed in `docs/business-profiles.md`; private notes
+and filing references are never part of them. Older sections below may describe the earlier invoices policy.
+
 ## How the public invoice viewer reads data
 
 Clients open their invoice from a tokenized link without logging in:

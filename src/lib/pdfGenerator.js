@@ -4,6 +4,7 @@ import autoTable from 'jspdf-autotable'
 import { formatCAD, formatDate, utcToETDateStr, getProvinceTaxLabel, getProvinceTaxRate } from './invoiceUtils'
 import { t, langOf, fmtPct, pdfSafe } from './i18n'
 import { brandOf, hexToRgb, CONTACT } from './brands'
+import { issuerView, LEGACY_ISSUER } from './issuer'
 import { taxNumberText, invoiceTaxNumbers } from './taxNumbers'
 
 // Neutral colours shared by both brands.
@@ -61,50 +62,72 @@ function createDoc() {
   return new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' })
 }
 
-function drawHeader(doc, pageW, margin, logoData, brand) {
+// Draws the header and returns how far it pushes the rest of the page down (0 for the usual height).
+function drawHeader(doc, pageW, margin, logoData, brand, who) {
+  const x = brand.logo ? margin + 32 : margin
+  const maxW = pageW - margin - x - 50
+  const rows = []   // { text, y, size, style, color }
+  const soft = [200, 220, 255]
+  let y = 20
+  const add = (text, size, style, color, step) => {
+    doc.setFont('helvetica', style)
+    doc.setFontSize(size)
+    for (const part of doc.splitTextToSize(pdfSafe(text), maxW)) {
+      rows.push({ text: part, y, size, style, color })
+      y += step
+    }
+  }
+  if (who.legacy) {
+    add(who.name, 18, 'bold', BRAND.white, 7)
+  } else {
+    const size = who.title.length > 1 || who.title[0].length > 22 ? 13 : 18
+    for (const line of who.title) add(line, size, 'bold', BRAND.white, 6)
+    if (who.sub) add(who.sub, 10, 'normal', BRAND.white, 5)
+    y += 1
+  }
+  // Which business this invoice is for, in the brand's accent colour.
+  if (who.forLine) add(who.forLine, 12, 'bold', BRAND.accent, 5)
+  for (const text of [
+    who.tagline, who.address,
+    [who.email, who.phone, who.website].filter(Boolean).join('  ·  '),
+    who.ident,
+  ]) if (text) add(text, 8, 'normal', soft, 5)
+
+  const height = Math.max(50, y + 3)
   doc.setFillColor(...BRAND.lightGray)
   doc.rect(0, 0, pageW, doc.internal.pageSize.getHeight(), 'F')
   doc.setFillColor(...BRAND.navy)
-  doc.rect(0, 0, pageW, 50, 'F')
+  doc.rect(0, 0, pageW, height, 'F')
   doc.setFillColor(...BRAND.accent)
-  doc.rect(0, 50, pageW, 3, 'F')
+  doc.rect(0, height, pageW, 3, 'F')
 
   // The logo mark is navy on transparent, so it sits on a white tile to stay
   // visible against the navy header.
-  doc.setFillColor(...BRAND.white)
-  doc.roundedRect(margin, 8, 28, 28, 3, 3, 'F')
-  if (logoData) {
-    doc.addImage(logoData, 'PNG', margin + 2, 10, 24, 24, undefined, 'FAST')
+  if (brand.logo) {
+    doc.setFillColor(...BRAND.white)
+    doc.roundedRect(margin, 8, 28, 28, 3, 3, 'F')
+    if (logoData) doc.addImage(logoData, 'PNG', margin + 2, 10, 24, 24, undefined, 'FAST')
   }
-
-  doc.setTextColor(...BRAND.white)
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(18)
-  doc.text('AI With Robert', margin + 32, 20)
-  // Which business this invoice is for — in the brand's accent colour.
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(12)
-  doc.setTextColor(...BRAND.accent)
-  doc.text(L(`for_${brand.id}`), margin + 32, 27)
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(8)
-  doc.setTextColor(200, 220, 255)
-  doc.text(LANG === 'fr' ? brand.taglineFr : brand.tagline, margin + 32, 32)
-  doc.text(CONTACT.address, margin + 32, 37)
-  doc.text(`${CONTACT.email}  ·  ${CONTACT.phone}  ·  ${brand.website}`, margin + 32, 42)
+  for (const r of rows) {
+    doc.setFont('helvetica', r.style)
+    doc.setFontSize(r.size)
+    doc.setTextColor(...r.color)
+    doc.text(r.text, x, r.y)
+  }
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(26)
   doc.setTextColor(...BRAND.white)
   doc.text(L('invoice'), pageW - margin, 28, { align: 'right' })
+  return height - 50
 }
 
-function drawBody(doc, invoice, margin, pageW) {
-  const billBottom = _drawMetaAndBillTo(doc, invoice, margin, pageW)
+function drawBody(doc, invoice, margin, pageW, who, shift) {
+  const billBottom = _drawMetaAndBillTo(doc, invoice, margin, pageW, 62 + shift)
   // Start the table below the Bill To block even when a company + attn line makes it taller.
-  _drawServicesTable(doc, invoice, margin, Math.max(96, billBottom + 8))
+  _drawServicesTable(doc, invoice, margin, Math.max(96 + shift, billBottom + 8))
   _drawTotals(doc, invoice, margin, pageW)
   _drawNotes(doc, invoice, margin, pageW)
-  _drawFooter(doc, invoice, doc.internal.pageSize.getHeight(), margin, pageW)
+  _drawFooter(doc, invoice, doc.internal.pageSize.getHeight(), margin, pageW, who)
 }
 
 // ── Drawing helpers ───────────────────────────────────────────────────────────
@@ -267,43 +290,61 @@ function _drawNotes(doc, invoice, margin, pageW) {
   doc.text(lines, margin, totalsY + 7)
 }
 
-function _drawFooter(doc, invoice, pageH, margin, pageW) {
-  const footY    = pageH - 20
+function _drawFooter(doc, invoice, pageH, margin, pageW, who) {
   const taxLabel = getProvinceTaxLabel(invoice.province, LANG)
   const taxRate  = getProvinceTaxRate(invoice.province)
-
-  doc.setFillColor(...BRAND.accent)
-  doc.rect(0, footY, pageW, 20, 'F')
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(7.5)
-  doc.setTextColor(...BRAND.navy)
-  const brand = brandOf(invoice)
   const taxNos = pdfSafe(taxNumberText(LANG, invoiceTaxNumbers(invoice)))   // empty until the numbers are filled in (Tax settings page, stored on the invoice)
-  const ys = taxNos ? [4, 8, 12, 16.5] : [5, 10, 15]
-  doc.text(L('thanks'), pageW / 2, footY + ys[0],  { align: 'center' })
-  doc.text(CONTACT.address, pageW / 2, footY + ys[1], { align: 'center' })
-  doc.text(`${brand.website}  ·  ${CONTACT.email}  ·  ${CONTACT.phone}`, pageW / 2, footY + ys[2], { align: 'center' })
-  if (taxNos) doc.text(taxNos, pageW / 2, footY + ys[3], { align: 'center' })
-  doc.setTextColor(...BRAND.navy)
-  doc.setFontSize(6.5)
   const taxNote = invoice.gst_enabled
     ? pdfSafe(L('taxApplied', { label: taxLabel, rate: fmtPct(taxRate, LANG) }))
     : L('taxNA')
-  doc.text(taxNote, margin, footY + 10)
+  const lines = [
+    who.legacy ? L('thanks') : L('thanksName', { name: who.name }),
+    who.address,
+    [who.website, who.email, who.phone].filter(Boolean).join('  ·  '),
+  ].filter(Boolean)
+  if (taxNos) lines.push(taxNos)
+
+  if (who.legacy) {
+    // The layout invoices have always had.
+    const footY = pageH - 20
+    doc.setFillColor(...BRAND.accent)
+    doc.rect(0, footY, pageW, 20, 'F')
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7.5)
+    doc.setTextColor(...BRAND.navy)
+    const ys = taxNos ? [4, 8, 12, 16.5] : [5, 10, 15]
+    lines.forEach((line, i) => doc.text(pdfSafe(line), pageW / 2, footY + ys[i], { align: 'center' }))
+    doc.setFontSize(6.5)
+    doc.text(taxNote, margin, footY + 10)
+    return
+  }
+  // With a profile: the tax note gets its own line so long names and notes never collide.
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(7.5)
+  const all = [...lines, who.neq, who.footerNote, taxNote].filter(Boolean)
+    .flatMap(line => doc.splitTextToSize(pdfSafe(line), pageW - margin * 2))
+  const footH = Math.max(20, all.length * 3.6 + 5)
+  const footY = pageH - footH
+  doc.setFillColor(...BRAND.accent)
+  doc.rect(0, footY, pageW, footH, 'F')
+  doc.setTextColor(...BRAND.navy)
+  all.forEach((line, i) => doc.text(line, pageW / 2, footY + 4.5 + i * 3.6, { align: 'center' }))
 }
 
 // ── Public export ─────────────────────────────────────────────────────────────
 
-export async function generateInvoicePDF(invoice) {
+// `issuer` is who the invoice is from (see src/lib/issuer.js); the public page's row carries it as invoice.issuer.
+export async function generateInvoicePDF(invoice, issuer = invoice.issuer || LEGACY_ISSUER) {
   const doc      = createDoc()
   const pageW    = doc.internal.pageSize.getWidth()
   const margin   = 20
   const brand    = brandOf(invoice)
   BRAND = buildPalette(brand.id)
   LANG = langOf(invoice)
-  const logoData = await fetchLogoFull(brand)
-  drawHeader(doc, pageW, margin, logoData, brand)
-  drawBody(doc, invoice, margin, pageW)
+  const logoData = brand.logo ? await fetchLogoFull(brand) : null
+  const who = issuerView(issuer, brand, LANG, CONTACT.email)
+  const shift = drawHeader(doc, pageW, margin, logoData, brand, who)
+  drawBody(doc, invoice, margin, pageW, who, shift)
   const filename = `${L('pdfPrefix')}-${invoice.invoice_number}-${invoice.client_name?.replace(/\s+/g, '-')}.pdf`
   doc.save(filename)
 }

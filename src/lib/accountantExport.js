@@ -24,12 +24,13 @@ function esc(v) {
   return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
 }
 
-const BRAND_LABEL = { seniors: 'Seniors', business: 'Business' }
+const BRAND_LABEL = { seniors: 'Seniors', business: 'Business', hub: 'Hub' }
+const brandKey = inv => (BRAND_LABEL[inv.brand] ? inv.brand : 'seniors')
 
 export function summarizeByBrand(invoices) {
   const out = {}
   for (const inv of invoices) {
-    const b = inv.brand === 'business' ? 'business' : 'seniors'
+    const b = brandKey(inv)
     const t = getTaxBreakdown(inv)
     const o = (out[b] ||= { count: 0, taxable: 0, gst: 0, hst: 0, qst: 0, total: 0 })
     o.count += 1
@@ -51,7 +52,7 @@ export function buildAccountantCsv(invoices, { year, period = 'all', includeLabe
   lines.push(['Period', `${year} ${q.label}`, 'Includes', includeLabel].map(esc).join(','))
   lines.push('')
   lines.push(['SUMMARY', 'Invoices', 'Revenue before tax', 'GST to CRA', 'HST to CRA', 'QST to Revenu Quebec', 'Total billed'].map(esc).join(','))
-  for (const b of ['seniors', 'business']) {
+  for (const b of ['seniors', 'business', ...(by.hub ? ['hub'] : [])]) {
     const o = by[b] || { count: 0, taxable: 0, gst: 0, hst: 0, qst: 0, total: 0 }
     lines.push([BRAND_LABEL[b], o.count, o.taxable.toFixed(2), o.gst.toFixed(2), o.hst.toFixed(2), o.qst.toFixed(2), o.total.toFixed(2)].map(esc).join(','))
   }
@@ -61,7 +62,7 @@ export function buildAccountantCsv(invoices, { year, period = 'all', includeLabe
   const sorted = [...invoices].sort((a, b) => String(a.service_date).localeCompare(String(b.service_date)) || String(a.invoice_number).localeCompare(String(b.invoice_number)))
   for (const inv of sorted) {
     const t = getTaxBreakdown(inv)
-    lines.push([inv.invoice_number, BRAND_LABEL[inv.brand === 'business' ? 'business' : 'seniors'], inv.client_name, inv.client_company || '', inv.service_date, inv.status, t.province, t.taxable.toFixed(2), t.gstToCRA.toFixed(2), t.hstToCRA.toFixed(2), t.qstToRevQC.toFixed(2), (inv.total || 0).toFixed(2)].map(esc).join(','))
+    lines.push([inv.invoice_number, BRAND_LABEL[brandKey(inv)], inv.client_name, inv.client_company || '', inv.service_date, inv.status, t.province, t.taxable.toFixed(2), t.gstToCRA.toFixed(2), t.hstToCRA.toFixed(2), t.qstToRevQC.toFixed(2), (inv.total || 0).toFixed(2)].map(esc).join(','))
   }
   return lines.join('\r\n') + '\r\n'
 }

@@ -10,7 +10,7 @@ const Icon = ({ children }) => (
 export default function Navbar({ session }) {
   const navigate = useNavigate()
   const theme = useBrandTheme()   // 'all' | 'seniors' | 'business'
-  const logo = theme === 'all' ? `${import.meta.env.BASE_URL}logos/master.png` : BRANDS[theme].logo
+  const logo = BRANDS[theme]?.logo || `${import.meta.env.BASE_URL}logos/master.png`
 
   async function handleLogout() {
     await supabase.auth.signOut()
@@ -32,6 +32,7 @@ export default function Navbar({ session }) {
         <div className="navbar-actions">
           <Link to="/expenses" className="nav-link nav-desktop">Expenses</Link>
           <Link to="/tax-summary" className="nav-link nav-desktop">Tax Summary</Link>
+          <Link to="/profiles" className="nav-link nav-desktop">Profiles</Link>
           <Link to="/tax-settings" className="nav-link nav-desktop">Tax Settings</Link>
           <Link to="/" className="nav-link nav-desktop">Invoices</Link>
           {session?.user?.email && (

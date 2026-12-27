@@ -11,7 +11,9 @@ export const NO_TAX_SETTINGS = {
 
 // The numbers that apply to a brand.
 export function numbersFor(s, brand) {
-  return s.shared ? s.nums.shared : (s.nums[brand === 'business' ? 'business' : 'seniors'])
+  if (s.shared) return s.nums.shared
+  if (brand === 'hub') return { gst: '', qst: '' }   // separate sets exist only for the two businesses
+  return s.nums[brand === 'business' ? 'business' : 'seniors']
 }
 
 // Tax is charged by default for a brand only when registered AND that brand has a valid GST/HST number.
@@ -25,7 +27,8 @@ const t = v => (v || '').trim()
 
 export async function fetchTaxSettings() {
   const { data, error } = await supabase.from('invoice_settings').select(COLS).eq('id', 1).maybeSingle()
-  if (error || !data) return NO_TAX_SETTINGS
+  if (error) return { ...NO_TAX_SETTINGS, failed: true }
+  if (!data) return NO_TAX_SETTINGS
   return {
     registered: !!data.tax_registered, show: data.show_tax_numbers !== false, shared: data.tax_shared !== false,
     nums: {

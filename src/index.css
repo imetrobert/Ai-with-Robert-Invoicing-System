@@ -466,7 +466,8 @@ textarea.form-control { resize: vertical; min-height: 80px; font-size: 15px; }
   --brand-accent: #C9A227; --brand-text: #8A6D0B; --brand-tint: #FBF6E6;
   --brand-line: linear-gradient(90deg, #C9A227, #E3C766);
 }
-:root[data-brand="all"] {
+:root[data-brand="all"],
+:root[data-brand="hub"] {
   --blue: #1e4a76; --blue-light: #3b6ea5; --blue-pale: #E8EEF5;
   --brand-text: #153457; --brand-tint: #F3F6FA;
 }
@@ -492,13 +493,14 @@ body { background: linear-gradient(180deg, var(--brand-tint) 0, var(--bg) 260px)
 .toggle input:checked + .toggle-slider { background: var(--brand-text); }
 
 /* Brand switcher: three tiles */
-.brand-switch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.brand-switch { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; margin-bottom: 14px; }
 .brand-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px 11px; cursor: pointer;
   font-family: inherit; background: white; border: 1.5px solid var(--border); border-radius: 14px; color: var(--muted);
   border-top: 4px solid var(--tab-accent, var(--border)); transition: all .18s; }
 .brand-tab[data-tab="all"]      { --tab-accent: linear-gradient(90deg,#3FA7E0,#C9A227); border-top-color: #94a3b8; }
 .brand-tab[data-tab="seniors"]  { --tab-accent: #3FA7E0; border-top-color: #3FA7E0; }
 .brand-tab[data-tab="business"] { --tab-accent: #C9A227; border-top-color: #C9A227; }
+.brand-tab[data-tab="hub"]      { --tab-accent: #94A3B8; border-top-color: #94A3B8; }
 .brand-tab:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(21,52,87,.1); }
 .brand-tab-name  { font-family: 'Playfair Display', serif; font-weight: 700; font-size: 15px; }
 .brand-tab-count { font-size: 12px; font-weight: 600; opacity: .75; }

@@ -16,8 +16,10 @@ re-explore the repo. For any change, open only the file(s) named below.
   of the live database, kept current, not a history).
 - Never hardcode keys. Build-time env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`,
   `VITE_EMAILJS_*` (GitHub Actions secrets). This app makes no AI API calls.
-- Both brands (Seniors, Business) are billed under the AIWithRobert master corp.
-  Invoice numbers: Seniors `AWR-YYYYMM-001`, Business `AWR-B-YYYYMM-001`.
+- Seniors and Business are run by one sole proprietorship (no corporation). Who sends an invoice (names,
+  address, NEQ) is a **business profile** in the database; `brand` is only the look and number series.
+  Invoice numbers: Seniors `AWR-YYYYMM-001`, Business `AWR-B-YYYYMM-001`, Hub `AWR-H-YYYYMM-001`.
+- The repo is public: never type a street address, phone number or NEQ into code, tests or docs.
 - Client-facing documents (PDF, public page, email) support EN and Quebec FR;
   the in-app admin UI stays English.
 - Deploy = merge to `main` (`.github/workflows/deploy.yml`). A phone with a
@@ -28,6 +30,7 @@ re-explore the repo. For any change, open only the file(s) named below.
 | Task | File |
 |------|------|
 | Brand colours, logo, tagline, number prefix | `src/lib/brands.js` (logos in `public/logos/`) |
+| Business profiles, NEQ, display names, old-invoice address, frozen sender (read `docs/business-profiles.md`) | page `src/components/Profiles.jsx` (route `/profiles`), rules `src/lib/issuer.js`, data `src/lib/profiles.js`, on-screen header `IssuerHeader.jsx`; test `node scripts/check_profiles.mjs` |
 | Client-facing wording EN/FR, fr-CA formatting | `src/lib/i18n.js` |
 | Money, dates, GST/QST (5% / 9.975%), invoice numbering | `src/lib/invoiceUtils.js` |
 | Service catalog and rates | `src/lib/services.js` (`BUSINESS_SERVICES` = Business price list, keep equal to the Pricing section on biz.aiwithrobert.com and FX_PRICE in the toolkit) |

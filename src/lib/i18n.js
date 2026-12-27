@@ -47,6 +47,11 @@ const STR = {
     balanceDueCad: 'Balance due (CAD)',
     notes: 'NOTES',
     thanks: 'Thank you for choosing AI With Robert!',
+    thanksName: 'Thank you for choosing {name}!',
+    neq: 'NEQ: {num}',
+    operatedBy: 'Operated by {name}',
+    emailSubjectName: 'Invoice {num} from {name}',
+    reminderSubjectName: 'Reminder: invoice {num} from {name}',
     taxApplied: '{label} applied at {rate}',
     taxAt: '{label} at {rate}',
     taxNA: 'GST/QST/HST not applicable at this time.',
@@ -106,6 +111,11 @@ const STR = {
     balanceDueCad: 'Solde à payer (CAD)',
     notes: 'NOTES',
     thanks: "Merci d'avoir choisi AI With Robert !",
+    thanksName: "Merci d'avoir choisi {name} !",
+    neq: 'NEQ : {num}',
+    operatedBy: 'Exploitée par {name}',
+    emailSubjectName: 'Facture {num} de {name}',
+    reminderSubjectName: 'Rappel : facture {num} de {name}',
     taxApplied: '{label} appliquée à {rate}',
     taxAt: '{label} à {rate}',
     taxNA: 'TPS/TVQ/TVH non applicables.',
@@ -146,6 +156,8 @@ export function fmtPct(n, lang) {
   const v = Number(n).toLocaleString(localeOf(lang), { maximumFractionDigits: 3 })
   return langOf(lang) === 'fr' ? `${v} %` : `${v}%`
 }
+
+export const STRING_KEYS = { en: Object.keys(STR.en), fr: Object.keys(STR.fr) }
 
 // jsPDF's built-in Helvetica can't draw U+00A0 / U+202F (fr-CA uses them as
 // thousands/currency separators) — swap them for a plain space.

@@ -1,4 +1,5 @@
 import { brandOf, CONTACT } from './brands'
+import { issuerView, LEGACY_ISSUER } from './issuer'
 import { t, langOf, fmtPct } from './i18n'
 import { taxNumberText, invoiceTaxNumbers } from './taxNumbers'
 import { escapeHtml, textToHtml } from './html'
@@ -26,11 +27,12 @@ export function buildInvoiceEmail(invoice, opts = {}) {
   const owing          = partly ? balanceDue(invoice) : total
 
   const brand = brandOf(invoice)
+  const who = issuerView(opts.issuer || invoice.issuer || LEGACY_ISSUER, brand, lang, CONTACT.email)
   const attn = escapeHtml(invoice.client_company ? `${invoice.client_name} (${invoice.client_company})` : invoice.client_name)
   const publicUrl = `https://invoices.aiwithrobert.com/#/invoice/public/${invoice.view_token}`
 
   const greeting = `${L('dear')} <strong>${attn}</strong>,<br><br>
-${L('trust', { brand: brand.name })}<br>
+${L('trust', { brand: escapeHtml(who.name) })}<br>
 ${reminder
     ? `${L('reminderIntro')} <strong>${formatDate(invoice.service_date, lang)}</strong>, ${invoice.due_date ? `${L('reminderDue')} <strong>${formatDate(invoice.due_date, lang)}</strong>.` : L('reminderUnpaid')}<br>${L('reminderIgnore')}`
     : `${L('pleaseFind')} <strong>${formatDate(invoice.service_date, lang)}</strong>.`}`
@@ -75,6 +77,24 @@ ${reminder
       <td style="padding:8px 12px;text-align:right;font-size:13px;">${money(gstAmount)}</td>
     </tr>` : ''
 
+  // The flat banner image (safe in Gmail dark mode) shows the brand name and the shared address. A profile
+  // whose name or email differs, and the hub (no logo), gets a text header instead.
+  const useBanner = who.legacy || (!!brand.logo && who.name === brand.name && who.email === CONTACT.email)
+  const header = useBanner
+    ? `<img src="https://invoices.aiwithrobert.com/logos/email-${brand.id}-${lang}.png" width="600" alt="${brand.name} ${L('for_' + brand.id)} - ${CONTACT.email}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">`
+    : `<div style="background:${brand.navy};color:#ffffff;padding:24px 36px;text-align:center;line-height:1.5;border-bottom:4px solid ${brand.accent};"><div style="font-size:22px;font-weight:800;">${escapeHtml(who.name)}</div>${who.forLine ? `<div style="font-size:14px;color:${brand.accent};font-weight:700;">${who.forLine}</div>` : ''}<div style="font-size:13px;">${escapeHtml(who.email)}</div></div>`
+  // Legal name, tagline, address, contact and NEQ of a profile, under the header.
+  const identity = who.legacy ? '' : `
+        <tr>
+          <td style="padding:16px 36px 0;text-align:center;font-size:12px;color:#475569;line-height:1.7;">
+            ${[...who.title, who.sub, who.tagline, who.address, [who.phone, who.website].filter(Boolean).join(' · '), who.ident]
+              .filter(Boolean).map(x => `<div>${escapeHtml(x)}</div>`).join('')}
+          </td>
+        </tr>`
+  const footerWho = who.legacy
+    ? `${brand.name} · Côte Saint-Luc, QC · ${CONTACT.email}`
+    : [who.name, who.address, who.email, who.neq, who.footerNote].filter(Boolean).map(escapeHtml).join('<br>')
+
   const html_body = `
 <!DOCTYPE html>
 <html>
@@ -87,9 +107,10 @@ ${reminder
         <!-- Header: flat image so Gmail dark mode can't recolour it (see scripts/build_email_banners.py) -->
         <tr>
           <td style="padding:0;line-height:0;font-size:0;">
-            <img src="https://invoices.aiwithrobert.com/logos/email-${brand.id}-${lang}.png" width="600" alt="${brand.name} ${L('for_' + brand.id)} - ${CONTACT.email}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">
+            ${header}
           </td>
         </tr>
+${identity}
 
         <!-- Greeting -->
         <tr>
@@ -186,9 +207,9 @@ ${reminder
         <!-- Footer -->
         <tr>
           <td style="background:#1e293b;padding:24px 36px;text-align:center;">
-            <div style="font-size:13px;color:#94a3b8;">${brand.name} · Côte Saint-Luc, QC · ${CONTACT.email}</div>
+            <div style="font-size:13px;color:#94a3b8;">${footerWho}</div>
             ${taxNumberText(lang, invoiceTaxNumbers(invoice)) ? `<div style="font-size:12px;color:#94a3b8;margin-top:6px;">${taxNumberText(lang, invoiceTaxNumbers(invoice))}</div>` : ''}
-            <div style="font-size:12px;color:#64748b;margin-top:6px;">© ${new Date().getFullYear()} ${brand.name}. ${L('rights')}</div>
+            <div style="font-size:12px;color:#64748b;margin-top:6px;">© ${new Date().getFullYear()} ${escapeHtml(who.name)}. ${L('rights')}</div>
           </td>
         </tr>
 
@@ -203,7 +224,9 @@ ${reminder
     to_name:        invoice.client_name,
     invoice_number: invoice.invoice_number,
     total:          money(owing),
-    subject:        L(reminder ? 'reminderSubject' : 'emailSubject', { num: invoice.invoice_number }),
+    subject:        who.legacy
+      ? L(reminder ? 'reminderSubject' : 'emailSubject', { num: invoice.invoice_number })
+      : L(reminder ? 'reminderSubjectName' : 'emailSubjectName', { num: invoice.invoice_number, name: who.name }),
     html_body,
   }
 

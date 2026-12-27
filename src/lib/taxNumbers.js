@@ -1,4 +1,4 @@
-// GST/HST and QST registration numbers of the AIWithRobert master corp (both brands bill under it).
+// GST/HST and QST registration numbers of the sole proprietorship (one legal person, both brands).
 // Since 2026-12-03 they are typed on the app's Tax settings page (stored in invoice_settings) and a copy is kept on each
 // invoice that charges tax (invoices.gst_number / qst_number). This file only holds the format rules and the labels.
 //   gst: Canada Revenue Agency number, 9 digits + "RT0001"   e.g. '123456789 RT0001'

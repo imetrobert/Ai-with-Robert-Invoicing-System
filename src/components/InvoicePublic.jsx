@@ -5,6 +5,8 @@ import { supabase } from '../lib/supabase'
 import { generateInvoicePDF } from '../lib/pdfGenerator'
 import { formatCAD, formatDate, getProvinceTaxLabel, getProvinceTaxRate, utcToETDateStr } from '../lib/invoiceUtils'
 import { brandOf, brandCssVars, CONTACT } from '../lib/brands'
+import { issuerView } from '../lib/issuer'
+import IssuerHeader from './IssuerHeader'
 import { taxNumberText, invoiceTaxNumbers } from '../lib/taxNumbers'
 import { t, langOf, fmtPct } from '../lib/i18n'
 
@@ -86,16 +88,17 @@ export default function InvoicePublic() {
   const taxLabel = getProvinceTaxLabel(invoice.province, lang)
   const taxRate = getProvinceTaxRate(invoice.province)
   const brand = brandOf(invoice)
+  const who = issuerView(invoice.issuer, brand, lang, CONTACT.email)
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)', fontFamily: "'Source Sans 3', 'Segoe UI', sans-serif", ...brandCssVars(brand) }}>
       {/* Top bar */}
       <div style={{ background: 'var(--navy)', padding: '12px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <img src={brand.logo} alt={brand.name} style={{ height: 32, width: 32, background: 'white', borderRadius: 6, padding: 2, objectFit: 'contain' }} onError={e => e.target.style.display='none'} />
+          {brand.logo && <img src={brand.logo} alt={who.name} style={{ height: 32, width: 32, background: 'white', borderRadius: 6, padding: 2, objectFit: 'contain' }} onError={e => e.target.style.display='none'} />}
           <div style={{ color: 'white' }}>
-            <div style={{ fontFamily: "'Playfair Display', serif", fontSize: 15, fontWeight: 600 }}>{brand.name}</div>
-            <div style={{ fontSize: 10, opacity: .7 }}>{lang === 'fr' ? brand.taglineFr : brand.tagline}</div>
+            <div style={{ fontFamily: "'Playfair Display', serif", fontSize: 15, fontWeight: 600 }}>{who.name}</div>
+            <div style={{ fontSize: 10, opacity: .7 }}>{who.tagline}</div>
           </div>
         </div>
         <button className="btn btn-primary btn-sm" onClick={handlePDF} disabled={pdfLoading} style={{ flexShrink: 0 }}>
@@ -106,22 +109,7 @@ export default function InvoicePublic() {
 
       <div style={{ maxWidth: 700, margin: '0 auto', padding: '20px 16px' }}>
         <div className="card">
-          {/* Brand header */}
-          <div style={{ background: brand.navy, borderBottom: `4px solid ${brand.accent}`, padding: '20px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <img src={brand.logo} alt="" style={{ height: 44, width: 44, background: 'white', borderRadius: 8, padding: 3, objectFit: 'contain' }} onError={e => e.target.style.display='none'} />
-              <div style={{ color: 'white' }}>
-                <div style={{ fontFamily: "'Playfair Display', serif", fontSize: 18, fontWeight: 700 }}>{brand.name}</div>
-                <div style={{ fontSize: 15, fontWeight: 700, color: brand.accent, marginTop: 1, marginBottom: 3 }}>{L(`for_${brand.id}`)}</div>
-                <div style={{ fontSize: 11, opacity: .7 }}>{CONTACT.email} · {CONTACT.phone}</div>
-                <div style={{ fontSize: 11, opacity: .7 }}>{brand.website}</div>
-              </div>
-            </div>
-            <div style={{ textAlign: 'right', color: 'white' }}>
-              <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: 1 }}>{L('invoice')}</div>
-              <div style={{ fontFamily: 'monospace', fontSize: 12, opacity: .8 }}>{invoice.invoice_number}</div>
-            </div>
-          </div>
+          <IssuerHeader brand={brand} who={who} heading={L('invoice')} number={invoice.invoice_number} />
 
           <div style={{ padding: '20px 20px' }}>
             {/* Bill To + Meta */}
@@ -217,14 +205,17 @@ export default function InvoicePublic() {
 
           {/* Footer */}
           <div style={{ background: brand.accent, color: brand.navy, fontWeight: 600, textAlign: 'center', padding: '12px 20px', fontSize: 11 }}>
-            {L('thanks')} —{' '}
+            {who.legacy ? L('thanks') : L('thanksName', { name: who.name })} —{' '}
             {invoice.gst_enabled ? L('taxAt', { label: taxLabel, rate: fmtPct(taxRate, lang) }) : L('taxNA')}
             {taxNumberText(lang, invoiceTaxNumbers(invoice)) && <div style={{ marginTop: 4, fontWeight: 500 }}>{taxNumberText(lang, invoiceTaxNumbers(invoice))}</div>}
+            {!who.legacy && [[who.name, who.website, who.email, who.phone].filter(Boolean).join(' · '), who.address, who.neq, who.footerNote].filter(Boolean).map((line, i) => (
+              <div key={i} style={{ marginTop: 4, fontWeight: 500, overflowWrap: 'anywhere' }}>{line}</div>
+            ))}
           </div>
         </div>
 
         <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--muted)', fontSize: 13 }}>
-          {L('questions')} <a href={`mailto:${CONTACT.email}`} style={{ color: "var(--blue)" }}>{CONTACT.email}</a>
+          {L('questions')} <a href={`mailto:${who.email}`} style={{ color: "var(--blue)" }}>{who.email}</a>
         </div>
       </div>
     </div>

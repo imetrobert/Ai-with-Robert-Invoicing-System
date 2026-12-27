@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 // It is applied as <html data-brand="..."> (the colours live in src/index.css under :root[data-brand=...]),
 // remembered between visits, and read by the navbar so it can show the right logo.
 const KEY = 'dashboardBrandView'
-const VALID = ['all', 'seniors', 'business']
+const VALID = ['all', 'seniors', 'business', 'hub']
 const listeners = new Set()
 
 function initial() {

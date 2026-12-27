@@ -6,8 +6,13 @@ import Navbar from './Navbar'
 import { generateInvoicePDF } from '../lib/pdfGenerator'
 import { sendInvoiceEmail } from '../lib/emailService'
 import { brandOf, brandCssVars, CONTACT } from '../lib/brands'
+import { issuerView, taxStatus, neqPending, LEGACY_ISSUER } from '../lib/issuer'
+import { fetchIssuer, fetchProfiles } from '../lib/profiles'
+import { fetchTaxSettings } from '../lib/taxSettings'
+import { taxNumberText, invoiceTaxNumbers } from '../lib/taxNumbers'
+import IssuerHeader from './IssuerHeader'
 import { setBrandTheme } from '../lib/brandTheme'
-import { t, langOf } from '../lib/i18n'
+import { t, langOf, fmtPct } from '../lib/i18n'
 import { formatCAD, formatDate, formatDateShort, STATUS_COLORS, daysOverdue, getProvinceTaxLabel, getProvinceTaxRate, utcToETDateStr, todayET } from '../lib/invoiceUtils'
 import { amountPaid, balanceDue, isPartlyPaid, paymentsOf, withPayment, withoutPayment } from '../lib/payments'
 import { nextMonthly } from '../lib/recurring'
@@ -30,6 +35,9 @@ export default function InvoiceView() {
   const [payDate, setPayDate] = useState(todayET())
   const [payMethod, setPayMethod] = useState('')
   const [payMsg, setPayMsg] = useState(null)
+  const [issuer, setIssuer] = useState(LEGACY_ISSUER)
+  const [issuerError, setIssuerError] = useState('')
+  const [notices, setNotices] = useState({ neq: false, smallSupplier: false })
 
   async function savePayments(next) {
     const { error } = await supabase.from('invoices').update(next).eq('id', id)
@@ -70,12 +78,32 @@ export default function InvoiceView() {
     if (error || !data) { navigate('/'); return }
     setInvoice(data)
     setBrandTheme(brandOf(data).id)
+    try { setIssuer(await fetchIssuer(data.id)) }
+    catch (e) { setIssuerError(e.message) }
+    const [book, tax] = await Promise.all([fetchProfiles(), fetchTaxSettings()])
+    if (book.available) {
+      const profile = book.profiles.find(p => p.id === data.profile_id)
+      const entity = book.entities.find(e => profile ? e.id === profile.entity_id : e.is_primary)
+      const draft = data.status === 'draft' && !data.emailed_at && !data.issuer_locked
+      setNotices({
+        neq: !!entity && neqPending(entity),
+        smallSupplier: draft && !!data.gst_enabled && !taxStatus({ entity, taxSettings: tax, brandId: brandOf(data).id }).registered,
+      })
+    }
     setLoading(false)
   }
 
+  // A draft that charges tax while its sender is not registered must be fixed before it goes anywhere.
+  const taxBlocked = () => {
+    if (!notices.smallSupplier || !invoice.gst_enabled) return false
+    setEmailMsg({ type: 'error', text: 'This draft charges GST/QST but you are not registered. Edit it and save once to remove the tax.' })
+    return true
+  }
+
   async function handlePDF() {
+    if (taxBlocked()) return
     setPdfLoading(true)
-    try { await generateInvoicePDF(invoice) }
+    try { await generateInvoicePDF(invoice, await fetchIssuer(invoice.id)) }
     catch (e) { alert('PDF failed: ' + e.message) }
     setPdfLoading(false)
   }
@@ -85,9 +113,10 @@ export default function InvoiceView() {
       setEmailMsg({ type: 'error', text: 'No client email on this invoice. Edit it to add one.' })
       return
     }
+    if (taxBlocked()) return
     setEmailLoading(true); setEmailMsg(null)
     try {
-      await sendInvoiceEmail(invoice)
+      await sendInvoiceEmail(invoice, { issuer: await fetchIssuer(invoice.id) })
       logEmailSend(invoice)
       const now = new Date().toISOString()
       // email_log records every send (not just the latest) so the EmailJS
@@ -113,7 +142,7 @@ export default function InvoiceView() {
     }
     setEmailLoading(true); setEmailMsg(null)
     try {
-      await sendInvoiceEmail(invoice, { reminder: true })
+      await sendInvoiceEmail(invoice, { reminder: true, issuer: await fetchIssuer(invoice.id) })
       logEmailSend(invoice)
       const now = new Date().toISOString()
       const emailLog = [...(invoice.email_log || []), now]
@@ -128,8 +157,10 @@ export default function InvoiceView() {
   }
 
   async function handleStatusChange(newStatus) {
+    if (newStatus !== 'draft' && taxBlocked()) return
     setStatusSaving(true)
-    await supabase.from('invoices').update({ status: newStatus }).eq('id', id)
+    const { error } = await supabase.from('invoices').update({ status: newStatus }).eq('id', id)
+    if (error) { setEmailMsg({ type: 'error', text: error.message }); setStatusSaving(false); return }
     setInvoice(prev => ({ ...prev, status: newStatus }))
     setStatusSaving(false)
     if (newStatus === 'paid' && invoice.client_email) {
@@ -156,6 +187,13 @@ export default function InvoiceView() {
   const taxRate = getProvinceTaxRate(invoice.province)
   const brand = brandOf(invoice)
   const late = daysOverdue(invoice)
+  // The document card reads like the client's copy, in the invoice's language. Buttons and tools stay English.
+  const lang = langOf(invoice)
+  const L = (k, v) => t(lang, k, v)
+  const money = v => formatCAD(v, lang)
+  const who = issuerView(issuer, brand, lang, CONTACT.email)
+  const docTaxLabel = getProvinceTaxLabel(invoice.province, lang)
+  const taxNos = taxNumberText(lang, invoiceTaxNumbers(invoice))
 
   return (
     <div className="app-layout">
@@ -208,28 +246,19 @@ export default function InvoiceView() {
           <div className={`alert alert-${emailMsg.type === 'success' ? 'success' : 'error'}`}>{emailMsg.text}</div>
         )}
 
+        {issuerError && <div className="alert alert-error">{issuerError}</div>}
+        {notices.neq && <div className="alert" style={{ background: '#fef9c3', color: '#854d0e' }}>NEQ pending: only you see this. Nothing is printed for it until you enter the number in Business profiles.</div>}
+        {notices.smallSupplier && invoice.gst_enabled && <div className="alert alert-error">This draft charges GST/QST but you are not registered. Edit it and save once to remove the tax.</div>}
+
         <div className="card" style={brandCssVars(brand)}>
-          <div style={{ background: brand.navy, borderBottom: `4px solid ${brand.accent}`, padding: '20px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <img src={brand.logo} alt="" style={{ height: 42, width: 42, background: 'white', borderRadius: 8, padding: 3, objectFit: 'contain' }} onError={e => e.target.style.display='none'} />
-              <div style={{ color: 'white' }}>
-                <div style={{ fontFamily: "'Playfair Display', serif", fontSize: 17, fontWeight: 700 }}>{brand.name}</div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: brand.accent, marginTop: 1, marginBottom: 3 }}>{t(langOf(invoice), `for_${brand.id}`)}</div>
-                <div style={{ fontSize: 13, opacity: .7 }}>{CONTACT.email} · {brand.website}</div>
-              </div>
-            </div>
-            <div style={{ textAlign: 'right', color: 'white' }}>
-              <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: 2 }}>INVOICE</div>
-              <div style={{ fontFamily: 'monospace', fontSize: 13, opacity: .8 }}>{invoice.invoice_number}</div>
-            </div>
-          </div>
+          <IssuerHeader brand={brand} who={who} heading={L('invoice')} number={invoice.invoice_number} />
 
           <div className="card-body">
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
               <div>
-                <div style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 4 }}>Bill To</div>
+                <div style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 4 }}>{L('billTo')}</div>
                 <div style={{ fontSize: 16, fontWeight: 700 }}>{invoice.client_company || invoice.client_name}</div>
-                {invoice.client_company && invoice.client_name && <div style={{ color: 'var(--muted)', fontSize: 14 }}>Attn: {invoice.client_name}</div>}
+                {invoice.client_company && invoice.client_name && <div style={{ color: 'var(--muted)', fontSize: 14 }}>{L('attn')} {invoice.client_name}</div>}
                 {invoice.client_email && <div style={{ color: 'var(--muted)', fontSize: 14 }}>{invoice.client_email}</div>}
                 {(invoice.address_line1 || invoice.address_city) && (
                   <div style={{ color: 'var(--muted)', fontSize: 14, marginTop: 3, lineHeight: 1.5 }}>
@@ -241,9 +270,9 @@ export default function InvoiceView() {
                 {!invoice.address_line1 && invoice.province && <div style={{ color: 'var(--muted)', fontSize: 14 }}>{invoice.province}</div>}
               </div>
               <div style={{ textAlign: 'right' }}>
-                <MetaRow label="Service Date" value={formatDate(invoice.service_date)} />
-                <MetaRow label="Issued" value={formatDate(utcToETDateStr(invoice.created_at))} />
-                {invoice.due_date && <MetaRow label="Due" value={formatDate(invoice.due_date)} />}
+                <MetaRow label={L('dateOfService')} value={formatDate(invoice.service_date, lang)} />
+                <MetaRow label={L('dateIssued')} value={formatDate(utcToETDateStr(invoice.created_at), lang)} />
+                {invoice.due_date && <MetaRow label={L('dueDate')} value={formatDate(invoice.due_date, lang)} />}
                 {invoice.reminded_at && <MetaRow label="Reminded" value={formatDate(utcToETDateStr(invoice.reminded_at))} />}
                 {invoice.emailed_at && <MetaRow label="Emailed" value={formatDate(utcToETDateStr(invoice.emailed_at))} />}
               </div>
@@ -253,17 +282,17 @@ export default function InvoiceView() {
               <table className="data-table" style={{ marginBottom: 16 }}>
                 <thead>
                   <tr>
-                    <th>Service</th>
-                    <th>Description</th>
-                    <th style={{ textAlign: 'center' }}>Qty</th>
-                    <th style={{ textAlign: 'right' }}>Rate</th>
-                    <th style={{ textAlign: 'right' }}>Amount</th>
+                    <th>{L('service')}</th>
+                    <th>{L('description')}</th>
+                    <th style={{ textAlign: 'center' }}>{L('qty')}</th>
+                    <th style={{ textAlign: 'right' }}>{L('rate')}</th>
+                    <th style={{ textAlign: 'right' }}>{L('amount')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {services.map((svc, i) => {
                     const isWorkshop = svc.service_id === 'group-workshop'
-                    const qtyLabel = isWorkshop ? `${svc.people || 1}p × ${svc.quantity || 1}s` : String(svc.quantity || 1)
+                    const qtyLabel = isWorkshop ? L('workshopQtyShort', { p: svc.people || 1, s: svc.quantity || 1 }) : String(svc.quantity || 1)
                     const amount = isWorkshop
                       ? (svc.people || 1) * (svc.quantity || 1) * (svc.rate || 0)
                       : (svc.quantity || 1) * (svc.rate || 0)
@@ -272,8 +301,8 @@ export default function InvoiceView() {
                         <td style={{ fontWeight: 600 }}>{svc.service_name}</td>
                         <td style={{ color: 'var(--muted)', fontSize: 14 }}>{svc.description}</td>
                         <td style={{ textAlign: 'center' }}>{qtyLabel}</td>
-                        <td style={{ textAlign: 'right' }}>{formatCAD(svc.rate)}</td>
-                        <td style={{ textAlign: 'right', fontWeight: 700 }}>{formatCAD(amount)}</td>
+                        <td style={{ textAlign: 'right' }}>{money(svc.rate)}</td>
+                        <td style={{ textAlign: 'right', fontWeight: 700 }}>{money(amount)}</td>
                       </tr>
                     )
                   })}
@@ -284,37 +313,38 @@ export default function InvoiceView() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {invoice.notes && (
                 <div style={{ padding: '10px 14px', background: 'var(--bg)', borderLeft: '3px solid var(--blue)', borderRadius: 4 }}>
-                  <div style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 4 }}>Notes</div>
+                  <div style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 4 }}>{L('notes')}</div>
                   <p style={{ fontSize: 15, color: 'var(--muted)', whiteSpace: 'pre-line' }}>{invoice.notes}</p>
                 </div>
               )}
               <div className="invoice-totals">
-                <div className="totals-row"><span>Subtotal</span><span>{formatCAD(invoice.subtotal || 0)}</span></div>
+                <div className="totals-row"><span>{L('subtotal')}</span><span>{money(invoice.subtotal || 0)}</span></div>
                 {invoice.discount_amount > 0 && (
                   <div className="totals-row" style={{ color: 'var(--success)' }}>
-                    <span>Discount {invoice.discount_type === 'percent' ? `(${invoice.discount_value}%)` : ''}</span>
-                    <span>-{formatCAD(invoice.discount_amount)}</span>
+                    <span>{L('discount')} {invoice.discount_type === 'percent' ? `(${fmtPct(invoice.discount_value, lang)})` : ''}</span>
+                    <span>-{money(invoice.discount_amount)}</span>
                   </div>
                 )}
                 {invoice.gst_enabled && (
-                  <div className="totals-row"><span>{taxLabel} ({taxRate}%)</span><span>{formatCAD(invoice.gst_amount || 0)}</span></div>
+                  <div className="totals-row"><span>{docTaxLabel} ({fmtPct(taxRate, lang)})</span><span>{money(invoice.gst_amount || 0)}</span></div>
                 )}
                 {isPartlyPaid(invoice) ? (
                   <>
-                    <div className="totals-row"><span>Invoice total</span><span>{formatCAD(invoice.total || 0)}</span></div>
-                    <div className="totals-row" style={{ color: 'var(--success)' }}><span>Amount paid</span><span>-{formatCAD(amountPaid(invoice))}</span></div>
-                    <div className="totals-row total"><span>Balance due (CAD)</span><span>{formatCAD(balanceDue(invoice))}</span></div>
+                    <div className="totals-row"><span>{L('invoiceTotal')}</span><span>{money(invoice.total || 0)}</span></div>
+                    <div className="totals-row" style={{ color: 'var(--success)' }}><span>{L('amountPaid')}</span><span>-{money(amountPaid(invoice))}</span></div>
+                    <div className="totals-row total"><span>{L('balanceDueCad')}</span><span>{money(balanceDue(invoice))}</span></div>
                   </>
                 ) : (
-                  <div className="totals-row total"><span>Total Due (CAD)</span><span>{formatCAD(invoice.total || 0)}</span></div>
+                  <div className="totals-row total"><span>{L('totalDueCad')}</span><span>{money(invoice.total || 0)}</span></div>
                 )}
               </div>
             </div>
           </div>
 
           <div style={{ background: brand.accent, color: brand.navy, fontWeight: 600, textAlign: 'center', padding: '10px 16px', fontSize: 13 }}>
-            Thank you for choosing {brand.name}! —{' '}
-            {invoice.gst_enabled ? `${taxLabel} at ${taxRate}%` : 'GST/QST/HST not applicable at this time.'}
+            {who.legacy ? L('thanks') : L('thanksName', { name: who.name })} —{' '}
+            {invoice.gst_enabled ? L('taxAt', { label: docTaxLabel, rate: fmtPct(taxRate, lang) }) : L('taxNA')}
+            {[taxNos, !who.legacy && who.address, who.neq, who.footerNote].filter(Boolean).map((line, i) => <div key={i} style={{ marginTop: 4, fontWeight: 500 }}>{line}</div>)}
           </div>
         </div>
 
@@ -379,7 +409,7 @@ export default function InvoiceView() {
                 setEmailLoading(true)
                 setEmailMsg(null)
                 try {
-                  await sendInvoiceEmail({ ...invoice, status: 'paid' })
+                  await sendInvoiceEmail({ ...invoice, status: 'paid' }, { issuer: await fetchIssuer(invoice.id) })
                   logEmailSend(invoice)
                   const now = new Date().toISOString()
                   const emailLog = [...(invoice.email_log || []), now]

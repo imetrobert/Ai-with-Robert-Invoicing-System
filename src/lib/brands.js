@@ -1,16 +1,13 @@
-// Brand (sub-brand) configuration. Both brands are billed under the same
-// AIWithRobert master corp; the brand only changes the logo, colours, tagline,
-// website and invoice-number sequence on the document.
+// Brand configuration: the LOOK of a document (logo, colours, number sequence, service catalog). Who sends it
+// (names, address, NEQ) is a business profile kept in the database (see docs/business-profiles.md). Never type a
+// street address or phone number in this file: the repo is public.
 //
-// To add a third brand later: add an entry here, add it to the CHECK constraint
-// in supabase/migrations (invoices_brand_check), and give it a logo in public/logos/.
+// To add another brand: add an entry here, to the database check on invoices.brand, and a logo in public/logos/.
 
 const BASE = import.meta.env.BASE_URL || '/'
 
 export const CONTACT = {
   email:   'invoices@aiwithrobert.com',
-  phone:   '(514) 250-8491',
-  address: '5550 Lyndale, Cote Saint-Luc, Quebec  H4V 2L5',
 }
 
 export const BRANDS = {
@@ -42,10 +39,26 @@ export const BRANDS = {
     accentText: '#8A6D0B',           // gold, text-safe
     tint: '#FBF6E6',
   },
+  // The sole proprietorship itself: neutral navy, text-only header.
+  hub: {
+    id: 'hub',
+    label: 'Hub',
+    name: 'AI With Robert',
+    tagline: '',
+    taglineFr: '',
+    website: 'aiwithrobert.com',
+    logo: null,
+    numberPrefix: 'AWR-H-',          // AWR-H-YYYYMM-001
+    navy: '#11304C',
+    accent: '#94A3B8',               // slate
+    accentText: '#475569',
+    tint: '#F1F5F9',
+  },
 }
 
 export const DEFAULT_BRAND = 'seniors'
-export const BRAND_LIST = Object.values(BRANDS)
+// The two client-facing businesses (the hub is listed only once it is used).
+export const BRAND_LIST = [BRANDS.seniors, BRANDS.business]
 
 // Accepts an invoice row, a brand id, or nothing. Unknown/missing -> seniors,
 // which is what every invoice created before the brand column existed is.

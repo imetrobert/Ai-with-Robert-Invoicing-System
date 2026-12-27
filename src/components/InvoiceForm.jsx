@@ -3,13 +3,16 @@ import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import Navbar from './Navbar'
 import { LANGS } from '../lib/i18n'
-import { getServices } from '../lib/services'
+import { getServices, catalogText, localizeLines } from '../lib/services'
+import { fetchProfiles } from '../lib/profiles'
+import { pickProfile, taxStatus } from '../lib/issuer'
+import { taxNumbersProblem } from '../lib/taxNumbers'
 import LeadImport, { suggestServiceIds } from './LeadImport'
 import { usualServiceLines } from '../lib/usualServices'
-import { BRAND_LIST, DEFAULT_BRAND, brandOf } from '../lib/brands'
+import { BRANDS, BRAND_LIST, DEFAULT_BRAND, brandOf } from '../lib/brands'
 import { nextMonthly } from '../lib/recurring'
 import { setBrandTheme } from '../lib/brandTheme'
-import { fetchTaxSettings, NO_TAX_SETTINGS, numbersFor, activeFor } from '../lib/taxSettings'
+import { fetchTaxSettings, NO_TAX_SETTINGS } from '../lib/taxSettings'
 import { generateInvoiceNumber, calculateTotals, formatCAD, getProvinceTaxLabel, getProvinceTaxRate, CANADIAN_PROVINCES, PAYMENT_TERMS, DEFAULT_TERMS_DAYS, addDays, todayET } from '../lib/invoiceUtils'
 
 // Business lines are open-ended (service name + description + qty x rate), so they
@@ -17,17 +20,17 @@ import { generateInvoiceNumber, calculateTotals, formatCAD, getProvinceTaxLabel,
 // "Custom Service" option, which every total/PDF/email path already handles.
 const EMPTY_LINE = (brand = DEFAULT_BRAND) => ({
   _id: Math.random().toString(36).slice(2),
-  service_id: brand === 'business' ? 'custom' : '', service_name: '', description: '',
+  service_id: brand !== 'seniors' ? 'custom' : '', service_name: '', description: '',
   quantity: 1, people: 1, rate: 0,
 })
 
 const BRAND_KEY = 'invoiceBrand'
 function initialBrand(searchParams) {
   const q = searchParams.get('brand')
-  if (q === 'seniors' || q === 'business') return q
+  if (BRANDS[q]) return q
   try {
     const saved = localStorage.getItem(BRAND_KEY)
-    if (saved === 'seniors' || saved === 'business') return saved
+    if (BRANDS[saved]) return saved
   } catch (_) { /* storage unavailable */ }
   return DEFAULT_BRAND
 }
@@ -147,6 +150,12 @@ export default function InvoiceForm() {
   const [discountValue, setDiscountValue] = useState('')
   const [gstEnabled, setGstEnabled] = useState(false)
   const [taxSettings, setTaxSettings] = useState(NO_TAX_SETTINGS)
+  const [taxLoaded, setTaxLoaded] = useState(false)
+  const [book, setBook] = useState(null)              // business profiles; null while loading
+  const [choiceId, setChoiceId] = useState(null)      // the profile picked by hand, or the one saved on the invoice
+  const [locked, setLocked] = useState(false)         // an issued invoice keeps its sender, language and numbers
+  const brandTouched = useRef(false)
+  const wantedBrand = useRef(brand)
   const [showNumbers, setShowNumbers] = useState(true)
   const [storedNumbers, setStoredNumbers] = useState({ gst: '', qst: '' })   // numbers already saved on the invoice being edited
   const [notes, setNotes] = useState('')
@@ -172,19 +181,48 @@ export default function InvoiceForm() {
     // Tax settings: when registered, a brand-new invoice starts with tax ON (a copy keeps its source's choice).
     fetchTaxSettings().then(s => {
       setTaxSettings(s)
+      setTaxLoaded(!s.failed)
+      if (s.failed) setError('Could not load the tax settings. Reload the page before saving.')
       if (!id && !searchParams.get('from')) setShowNumbers(s.show)
+    })
+    fetchProfiles().then(b => {
+      setBook(b)
+      if (b.error) setError('Could not load business profiles (' + b.error + '). Reload the page before saving.')
     })
     if (isEditing) loadInvoice()
     else if (searchParams.get('from')) copyFrom(searchParams.get('from'), searchParams.get('repeat') === '1')
   }, [id])
+
+  // Who this invoice is from. New invoices follow the business chosen (its default profile); a saved invoice
+  // keeps what it has until another profile is picked by hand. null = no profile (the look used before profiles).
+  const profiles = book?.profiles || []
+  const chosen = profiles.find(p => p.id === choiceId && p.brand === brand && (p.active || isEditing))
+  const profile = chosen || (isEditing ? null : pickProfile(profiles, brand))
+  const entity = (book?.entities || []).find(e => (profile ? e.id === profile.entity_id : e.is_primary))
+  const tax = taxStatus({ entity, taxSettings, brandId: brand })
+  const taxOnByDefault = !!(tax.registered && tax.nums.gst && !taxNumbersProblem(tax.nums))
+  const taxMustBeOff = !locked && !tax.registered   // small supplier: GST/QST is neither charged nor shown
+
+  // A new invoice starts on the default profile, unless the address bar asked for a business.
+  useEffect(() => {
+    if (isEditing || !book || brandTouched.current) return
+    if (['brand', 'from', 'lead_name', 'lead_email', 'quote'].some(k => searchParams.get(k))) return
+    const def = pickProfile(book.profiles)
+    if (def) changeBrand(def.brand, false)
+  }, [book])
+
+  // The hub exists only as a profile: a remembered or typed "hub" falls back when none is active.
+  useEffect(() => {
+    if (!isEditing && book && brand === 'hub' && !pickProfile(book.profiles, 'hub')) changeBrand('seniors', false)
+  }, [book, brand])
 
   // The app's colours follow the brand of the invoice being written or edited.
   useEffect(() => { setBrandTheme(brand) }, [brand])
 
   // New invoices start with tax on when registered for this brand (a copy keeps its source's choice).
   useEffect(() => {
-    if (!isEditing && !searchParams.get('from')) setGstEnabled(activeFor(taxSettings, brand))
-  }, [taxSettings, brand])
+    if (!isEditing && !searchParams.get('from')) setGstEnabled(taxOnByDefault)
+  }, [taxOnByDefault, brand])
 
   // New invoices: (re)generate the number whenever the brand changes, because each
   // brand has its own sequence. Editing keeps the number it was created with.
@@ -214,17 +252,32 @@ export default function InvoiceForm() {
   }
 
   async function generateNumber(forBrand) {
+    wantedBrand.current = forBrand
     const { data } = await supabase.from('invoices').select('invoice_number')
+    if (wantedBrand.current !== forBrand) return   // the business changed while loading
     setInvoiceNumber(generateInvoiceNumber((data || []).map(r => r.invoice_number), forBrand))
   }
 
-  function changeBrand(next) {
+  // Language is switched in one place so catalog wording follows it; hand-typed text never changes.
+  function chooseLanguage(next) {
+    if (locked) return
+    setLanguage(next)
+    setLineItems(prev => localizeLines(prev, next))
+  }
+
+  function chooseProfile(p, brandId) {
+    brandTouched.current = true
+    setChoiceId(p?.id || null)
+    changeBrand(brandId)
+  }
+
+  function changeBrand(next, remember = true) {
     if (isEditing || next === brand) return
     setBrand(next)
-    try { localStorage.setItem(BRAND_KEY, next) } catch (_) { /* storage unavailable */ }
+    if (remember) { try { localStorage.setItem(BRAND_KEY, next) } catch (_) { /* storage unavailable */ } }
     // Nothing entered yet -> start the new brand with a clean first line.
     if (lineItems.every(l => !l.service_name)) setLineItems([EMPTY_LINE(next)])
-    else if (next === 'business') {
+    else if (next !== 'seniors') {
       setLineItems(prev => prev.map(l => (l.service_name || l.service_id ? l : { ...l, service_id: 'custom' })))
     }
   }
@@ -233,6 +286,8 @@ export default function InvoiceForm() {
     const { data, error } = await supabase.from('invoices').select('*').eq('id', id).single()
     if (error || !data) { navigate('/'); return }
     setBrand(brandOf(data).id)
+    setChoiceId(data.profile_id || null)
+    setLocked(!!(data.issuer_locked || data.emailed_at || (data.status && data.status !== 'draft')))
     setStoredNumbers({ gst: data.gst_number || '', qst: data.qst_number || '' })
     setShowNumbers(data.show_tax_numbers !== false)
     setInvoiceNumber(data.invoice_number)
@@ -265,7 +320,9 @@ export default function InvoiceForm() {
     const { data } = await supabase.from('invoices').select('*').eq('id', fromId).single()
     if (!data) return
     leadApplied.current = true
+    brandTouched.current = true
     setBrand(brandOf(data).id)
+    setChoiceId(data.profile_id || null)
     setLanguage(data.language === 'fr' ? 'fr' : 'en')
     setClientCompany(data.client_company || '')
     setClientName(data.client_name)
@@ -301,11 +358,13 @@ export default function InvoiceForm() {
     const em = email.toLowerCase()
     const quoted = quoteLines()
     if (quoted) applyQuoteDiscount()
+    const inLang = () => setLineItems(prev => localizeLines(prev, lead.language))
     const matches = rows.filter(r => (em && String(r.client_email || '').toLowerCase() === em) || (!em && r.client_name === name))
     if (matches.length) {
       importLead(lead, true)
       if (quoted) setLineItems(quoted)
       else prefillUsualServices(matches)
+      inLang()
       const c = matches[0]
       if (c.address_line1) setAddressLine1(c.address_line1)
       setAddressLine2(c.address_line2 || '')
@@ -319,7 +378,7 @@ export default function InvoiceForm() {
       if (data && data[0]) { lead.extra = data[0].extra || {}; lead.services = data[0].services || [] }
     }
     importLead(lead)
-    if (quoted) setLineItems(quoted)
+    if (quoted) { setLineItems(quoted); inLang() }
   }
 
   // The toolkit's "Create invoice (quoted ... filled in)" button passes the proposal's lines as
@@ -345,17 +404,19 @@ export default function InvoiceForm() {
 
   function importLead(l, skipLines) {
     const target = l.site === 'seniors' ? 'seniors' : 'business'
+    const lang = l.language === 'fr' ? 'fr' : 'en'
+    brandTouched.current = true
     if (target !== brand) changeBrand(target)
     setClientName(l.name || '')
     setClientCompany(target === 'business' ? (l.organization || '') : '')
     setClientEmail(l.email || '')
-    setLanguage(l.language === 'fr' ? 'fr' : 'en')
+    chooseLanguage(lang)
     const ids = suggestServiceIds(l, target)
     const catalog = getServices(target)
     if (!skipLines && ids.length && lineItems.every(x => !x.service_name)) {
       setLineItems(ids.map(sid => {
         const svc = catalog.find(c => c.id === sid)
-        return { ...EMPTY_LINE(target), service_id: sid, service_name: svc?.name || '', description: svc?.description || '', rate: svc?.rate || 0 }
+        return { ...EMPTY_LINE(target), service_id: sid, ...(svc ? catalogText(svc, lang) : {}), rate: svc?.rate || 0 }
       }))
     }
     setError('')
@@ -380,8 +441,8 @@ export default function InvoiceForm() {
     // is this client's most recent invoice — use it as the source of truth
     // for auto-fill instead of requiring every past invoice to match exactly.
     const c = matches[0]
-    if (!isEditing && c.language) setLanguage(c.language === 'fr' ? 'fr' : 'en')
-    if (brand === 'business' && c.client_company) setClientCompany(c.client_company)
+    if (!isEditing && c.language) chooseLanguage(c.language === 'fr' ? 'fr' : 'en')
+    if (brand !== 'seniors' && c.client_company) setClientCompany(c.client_company)
     if (c.client_email)   setClientEmail(c.client_email)
     if (c.address_line1)  setAddressLine1(c.address_line1)
     setAddressLine2(c.address_line2 || '')
@@ -396,7 +457,7 @@ export default function InvoiceForm() {
     const c = allClients.find(r => r.client_company === company)
     if (!c) return
     prefillUsualServices(allClients.filter(r => r.client_company === company))
-    if (!isEditing && c.language) setLanguage(c.language === 'fr' ? 'fr' : 'en')
+    if (!isEditing && c.language) chooseLanguage(c.language === 'fr' ? 'fr' : 'en')
     if (c.client_name)    setClientName(c.client_name)
     if (c.client_email)   setClientEmail(c.client_email)
     if (c.address_line1)  setAddressLine1(c.address_line1)
@@ -412,10 +473,10 @@ export default function InvoiceForm() {
     setLineItems(prev => prev.map((item, i) => {
       if (i !== idx) return item
       // Business "Custom": keep whatever has been typed, just mark it open-ended.
-      if (!svc && brand === 'business') return { ...item, service_id: 'custom' }
+      if (!svc && brand !== 'seniors') return { ...item, service_id: 'custom' }
       return {
         ...item, service_id: serviceId,
-        service_name: svc?.name || '', description: svc?.description || '',
+        ...(svc ? catalogText(svc, language) : { service_name: '', description: '' }),
         rate: svc?.rate || 0, quantity: 1, people: 1,
       }
     }))
@@ -432,9 +493,22 @@ export default function InvoiceForm() {
     setLineItems(prev => prev.filter((_, i) => i !== idx))
   }
 
-  const totals = calculateTotals(lineItems, discountType, parseFloat(discountValue) || 0, gstEnabled, province)
+  const chargeTax = gstEnabled && !taxMustBeOff
+  const totals = calculateTotals(lineItems, discountType, parseFloat(discountValue) || 0, chargeTax, province)
   const taxLabel = getProvinceTaxLabel(province)
   const taxRate = getProvinceTaxRate(province)
+
+  // Buttons under "Issued by": active profiles, plus the plain business where none is set up yet.
+  // A saved invoice only offers senders that keep its number series.
+  const activeProfiles = profiles.filter(p => p.active || p.id === profile?.id)
+  let senderOptions = [
+    ...activeProfiles.map(p => ({ profile: p, brand: p.brand })),
+    ...BRAND_LIST.filter(b => !activeProfiles.some(p => p.brand === b.id)).map(b => ({ profile: null, brand: b.id })),
+  ]
+  if (isEditing) {
+    senderOptions = activeProfiles.filter(p => p.brand === brand).map(p => ({ profile: p, brand }))
+    if (!profile || !senderOptions.length) senderOptions.unshift({ profile: null, brand })
+  }
 
   function lineTotal(item) {
     const people = item.service_id === 'group-workshop' ? (parseFloat(item.people) || 1) : 1
@@ -443,13 +517,14 @@ export default function InvoiceForm() {
 
   async function handleSave(e) {
     e.preventDefault()
+    if (!book || book.error || !taxLoaded) { setError('Business profiles or tax settings are not loaded yet. Reload the page and try again.'); return }
     if (!clientName.trim()) { setError('Client name is required.'); return }
     if (lineItems.every(l => !l.service_name)) { setError('Add at least one service.'); return }
     setSaving(true); setError('')
 
     const payload = {
       invoice_number: invoiceNumber, brand, language, client_name: clientName.trim(),
-      client_company: brand === 'business' ? (clientCompany.trim() || null) : null,
+      client_company: brand !== 'seniors' ? (clientCompany.trim() || null) : null,
       client_email: clientEmail.trim() || null, province: province || null,
       address_line1: addressLine1.trim() || null,
       address_line2: addressLine2.trim() || null,
@@ -458,20 +533,23 @@ export default function InvoiceForm() {
       service_date: serviceDate, services: lineItems.filter(l => l.service_name),
       discount_type: discountType,
       discount_value: discountType !== 'none' ? parseFloat(discountValue) || 0 : 0,
-      discount_amount: totals.discountAmount, gst_enabled: gstEnabled,
+      discount_amount: totals.discountAmount, gst_enabled: chargeTax,
       gst_amount: totals.gstAmount, subtotal: totals.subtotal,
       total: totals.total, notes: notes.trim() || null, status,
       due_date: dueDate || null,
     }
-    // Keep a copy of the registration numbers on invoices that charge tax (older invoices keep the ones they had).
-    // Only added when there is something to save, so invoices without tax never touch these columns.
-    if (gstEnabled) {
-      const mine = activeFor(taxSettings, brand) ? numbersFor(taxSettings, brand) : { gst: '', qst: '' }
-      const g = storedNumbers.gst || mine.gst
-      const q = storedNumbers.qst || mine.qst
-      if (g) payload.gst_number = g
-      if (q) payload.qst_number = q
-      if (g || q) payload.show_tax_numbers = showNumbers
+    if (book.available && !locked) payload.profile_id = profile?.id || null
+    // Keep a copy of the registration numbers on invoices that charge tax. An issued invoice keeps the ones it
+    // had; a draft or new one takes the sender's current numbers (never another legal entity's).
+    if (chargeTax) {
+      const mine = taxOnByDefault ? tax.nums : { gst: '', qst: '' }
+      if (locked) {
+        if (storedNumbers.gst || storedNumbers.qst) payload.show_tax_numbers = showNumbers
+      } else {
+        if (mine.gst || storedNumbers.gst) payload.gst_number = mine.gst || null
+        if (mine.qst || storedNumbers.qst) payload.qst_number = mine.qst || null
+        if (mine.gst || mine.qst) payload.show_tax_numbers = showNumbers
+      }
     }
 
     let result
@@ -521,31 +599,34 @@ export default function InvoiceForm() {
             <div className="card-body">
               {!isEditing && <LeadImport onPick={importLead} />}
               <div className="form-group">
-                <label className="form-label">Brand</label>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {BRAND_LIST.map(b => {
-                    const active = b.id === brand
+                <label className="form-label">Issued by</label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {senderOptions.map(o => {
+                    const b = BRANDS[o.brand]
+                    const active = o.brand === brand && (o.profile?.id || null) === (profile?.id || null)
                     return (
                       <button
-                        key={b.id} type="button"
-                        onClick={() => changeBrand(b.id)}
-                        disabled={isEditing && !active}
+                        key={o.profile?.id || o.brand} type="button"
+                        onClick={() => (isEditing ? setChoiceId(o.profile?.id || null) : chooseProfile(o.profile, o.brand))}
+                        disabled={locked && !active}
                         aria-pressed={active}
                         style={{
-                          flex: 1, padding: '10px 8px', borderRadius: 8, fontSize: 14, fontWeight: 700,
-                          cursor: isEditing ? 'default' : 'pointer',
+                          flex: '1 1 130px', padding: '10px 8px', borderRadius: 8, fontSize: 14, fontWeight: 700,
+                          cursor: locked ? 'default' : 'pointer',
                           border: `2px solid ${active ? b.accent : 'var(--border)'}`,
                           background: active ? b.tint : 'white',
                           color: active ? b.accentText : 'var(--muted)',
-                          opacity: isEditing && !active ? 0.45 : 1,
+                          opacity: locked && !active ? 0.45 : 1,
                         }}
                       >
-                        {b.label}
+                        {o.profile ? o.profile.label : isEditing ? `${b.label} (no profile)` : b.label}
                       </button>
                     )
                   })}
                 </div>
-                {isEditing && <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>The brand can't change on a saved invoice (it sets the invoice number).</div>}
+                {isEditing && <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>{locked
+                  ? 'This invoice has been issued, so its sender and language stay as they were.'
+                  : 'The number series cannot change on a saved invoice. You can pick another profile of the same kind.'}</div>}
               </div>
 
               <div className="form-group">
@@ -556,7 +637,8 @@ export default function InvoiceForm() {
                     return (
                       <button
                         key={l.id} type="button"
-                        onClick={() => setLanguage(l.id)}
+                        onClick={() => chooseLanguage(l.id)}
+                        disabled={locked && !active}
                         aria-pressed={active}
                         style={{
                           flex: 1, padding: '10px 8px', borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: 'pointer',
@@ -588,7 +670,7 @@ export default function InvoiceForm() {
                 </div>
               </div>
 
-              {brand === 'business' && (
+              {brand !== 'seniors' && (
                 <AutocompleteField
                   label="Company Name"
                   value={clientCompany}
@@ -600,7 +682,7 @@ export default function InvoiceForm() {
               )}
 
               <AutocompleteField
-                label={brand === 'business' ? 'Contact Name' : 'Client Name'}
+                label={brand !== 'seniors' ? 'Contact Name' : 'Client Name'}
                 required
                 inputRef={clientInputRef}
                 value={clientName}
@@ -695,11 +777,11 @@ export default function InvoiceForm() {
                 {lineItems.map((item, idx) => (
                   <div key={item._id} className="line-item">
                     {/* Seniors always shows the price-list picker. Business shows it only once a catalog exists. */}
-                    {(brand !== 'business' || getServices(brand).length > 0) && (
+                    {(brand === 'seniors' || getServices(brand).length > 0) && (
                       <div className="form-group" style={{ marginBottom: 0 }}>
-                        <label className="form-label">{brand === 'business' ? 'Quick add' : 'Service'}</label>
+                        <label className="form-label">{brand !== 'seniors' ? 'Quick add' : 'Service'}</label>
                         <select className="form-control" value={item.service_id} onChange={e => handleServiceSelect(idx, e.target.value)}>
-                          <option value="">{brand === 'business' ? '— Custom (type below) —' : '— Select a service —'}</option>
+                          <option value="">{brand !== 'seniors' ? '— Custom (type below) —' : '— Select a service —'}</option>
                           {getServices(brand).map(s => (
                             <option key={s.id} value={s.id}>{s.name} ({s.rate > 0 ? formatCAD(s.rate) + s.unitLabel : 'Free'})</option>
                           ))}
@@ -707,10 +789,10 @@ export default function InvoiceForm() {
                       </div>
                     )}
 
-                    {(item.service_id === 'custom' || brand === 'business') && (
+                    {(item.service_id === 'custom' || brand !== 'seniors') && (
                       <div className="form-group" style={{ marginBottom: 0 }}>
-                        <label className="form-label">{brand === 'business' ? 'Service' : 'Custom Name'}</label>
-                        <input className="form-control" value={item.service_name} onChange={e => updateLine(idx, 'service_name', e.target.value)} placeholder={brand === 'business' ? 'e.g. AI Opportunity Assessment' : 'e.g. ChatGPT Setup'} />
+                        <label className="form-label">{brand !== 'seniors' ? 'Service' : 'Custom Name'}</label>
+                        <input className="form-control" value={item.service_name} onChange={e => updateLine(idx, 'service_name', e.target.value)} placeholder={brand !== 'seniors' ? 'e.g. AI Opportunity Assessment' : 'e.g. ChatGPT Setup'} />
                       </div>
                     )}
 
@@ -732,7 +814,7 @@ export default function InvoiceForm() {
                         </>
                       ) : (
                         <>
-                          <NumInput label="Qty / Hrs" value={item.quantity} min={brand === 'business' ? '0.25' : '0.5'} step={brand === 'business' ? '0.25' : '0.5'} style={{ width: 80 }}
+                          <NumInput label="Qty / Hrs" value={item.quantity} min={brand !== 'seniors' ? '0.25' : '0.5'} step={brand !== 'seniors' ? '0.25' : '0.5'} style={{ width: 80 }}
                             onChange={e => updateLine(idx, 'quantity', e.target.value === '' ? '' : parseFloat(e.target.value))} />
                           <NumInput label="Rate (CAD)" value={item.rate} min="0" step="0.01" style={{ width: 100 }}
                             onChange={e => updateLine(idx, 'rate', e.target.value === '' ? '' : parseFloat(e.target.value))} />
@@ -784,12 +866,12 @@ export default function InvoiceForm() {
 
               <div className="toggle-row" style={{ marginBottom: 0 }}>
                 <label className="toggle">
-                  <input type="checkbox" checked={gstEnabled} onChange={e => setGstEnabled(e.target.checked)} />
+                  <input type="checkbox" checked={chargeTax} disabled={taxMustBeOff} onChange={e => setGstEnabled(e.target.checked)} />
                   <span className="toggle-slider" />
                 </label>
-                <span><strong>Include {taxLabel}{province ? ` (${taxRate}%)` : ''}</strong>{!province && ' — Select province first'}</span>
+                <span><strong>Include {taxLabel}{province ? ` (${taxRate}%)` : ''}</strong>{!province && ' — Select province first'}{taxMustBeOff && <div style={{ fontSize: 13, color: 'var(--muted)' }}>Off: this sender is a small supplier (not registered). Change that in Settings when you register.</div>}</span>
               </div>
-              {gstEnabled && (storedNumbers.gst || activeFor(taxSettings, brand)) && (
+              {chargeTax && (storedNumbers.gst || taxOnByDefault) && (
                 <div className="toggle-row" style={{ marginTop: 10, marginBottom: 0 }}>
                   <label className="toggle">
                     <input type="checkbox" checked={showNumbers} onChange={e => setShowNumbers(e.target.checked)} />
@@ -804,7 +886,7 @@ export default function InvoiceForm() {
                 {totals.discountAmount > 0 && (
                   <div className="form-totals-row discount"><span>Discount</span><span>-{formatCAD(totals.discountAmount)}</span></div>
                 )}
-                {gstEnabled && (
+                {chargeTax && (
                   <div className="form-totals-row"><span>{taxLabel} ({taxRate}%)</span><span>{formatCAD(totals.gstAmount)}</span></div>
                 )}
                 <div className="form-totals-row total"><span>Total Due</span><span>{formatCAD(totals.total)}</span></div>
@@ -832,7 +914,7 @@ export default function InvoiceForm() {
             </div>
           </div>
 
-          <button type="submit" className="btn btn-primary" style={{ width: '100%', fontSize: 16, padding: '14px' }} disabled={saving}>
+          <button type="submit" className="btn btn-primary" style={{ width: '100%', fontSize: 16, padding: '14px' }} disabled={saving || !book || !taxLoaded}>
             {saving ? 'Saving…' : isEditing ? 'Update Invoice' : 'Create Invoice'}
           </button>
         </form>
