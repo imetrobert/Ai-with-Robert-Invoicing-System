@@ -1,4 +1,81 @@
-[src/components/InvoiceForm.jsx lines 550-886; generated piece: copy FIND text from here; the change file names src/components/InvoiceForm.jsx]
+[src/components/InvoiceForm.jsx lines 554-968; generated piece: copy FIND text from here; the change file names src/components/InvoiceForm.jsx]
+
+    let result
+    if (isEditing) result = await supabase.from('invoices').update(payload).eq('id', id)
+    else {
+      result = await supabase.from('invoices').insert([payload]).select().single()
+      // The number was picked when the form opened. If another invoice took it since (a second tab, or a save
+      // from another device), take the next free number and save again instead of showing "duplicate key".
+      for (let tries = 0; tries < 3 && result.error && /invoice_number/.test(result.error.message || ''); tries++) {
+        const { data: nums } = await supabase.from('invoices').select('invoice_number')
+        payload.invoice_number = generateInvoiceNumber((nums || []).map(r => r.invoice_number), brand)
+        setInvoiceNumber(payload.invoice_number)
+        result = await supabase.from('invoices').insert([payload]).select().single()
+      }
+    }
+
+    if (result.error) { setError(result.error.message); setSaving(false); return }
+    // A monthly copy was made: the original now offers the following month.
+    if (!isEditing && repeatSource.current) {
+      const src = repeatSource.current
+      await supabase.from('invoices').update({ repeat_next: nextMonthly(src.repeat_next || src.service_date) }).eq('id', src.id)
+    }
+    navigate(isEditing ? `/invoice/${id}` : result.data?.id ? `/invoice/${result.data.id}` : '/')
+  }
+
+  if (loading) return (
+    <div className="app-layout"><Navbar session={session} />
+      <div className="main-content" style={{ textAlign: 'center', paddingTop: 60, color: 'var(--muted)' }}>Loading…</div>
+    </div>
+  )
+
+  return (
+    <div className="app-layout">
+      <Navbar session={session} />
+      <div className="main-content">
+        <div className="page-header">
+          <h1>{isEditing ? 'Edit Invoice' : 'New Invoice'} <span style={{ fontSize: 15, fontWeight: 700, color: brandOf(brand).accentText, marginLeft: 6 }}>· {brandOf(brand).label}</span></h1>
+          <Link to={isEditing ? `/invoice/${id}` : '/'} className="btn btn-ghost btn-sm">Cancel</Link>
+        </div>
+
+        {error && <div className="alert alert-error">{error}</div>}
+
+        <form onSubmit={handleSave}>
+          {/* Invoice Details */}
+          <div className="card" style={{ marginBottom: 12 }}>
+            <div className="card-header"><h2>Invoice Details</h2></div>
+            <div className="card-body">
+              {!isEditing && <LeadImport onPick={importLead} />}
+              <div className="form-group">
+                <label className="form-label">Issued by</label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {senderOptions.map(o => {
+                    const b = BRANDS[o.brand]
+                    const active = o.brand === brand && (o.profile?.id || null) === (profile?.id || null)
+                    return (
+                      <button
+                        key={o.profile?.id || o.brand} type="button"
+                        onClick={() => (isEditing ? setChoiceId(o.profile?.id || null) : chooseProfile(o.profile, o.brand))}
+                        disabled={locked && !active}
+                        aria-pressed={active}
+                        style={{
+                          flex: '1 1 130px', padding: '10px 8px', borderRadius: 8, fontSize: 14, fontWeight: 700,
+                          cursor: locked ? 'default' : 'pointer',
+                          border: `2px solid ${active ? b.accent : 'var(--border)'}`,
+                          background: active ? b.tint : 'white',
+                          color: active ? b.accentText : 'var(--muted)',
+                          opacity: locked && !active ? 0.45 : 1,
+                        }}
+                      >
+                        {o.profile ? o.profile.label : isEditing ? `${b.label} (no profile)` : b.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                {isEditing && <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>{locked
+                  ? 'This invoice has been issued, so its sender and language stay as they were.'
+                  : 'The number series cannot change on a saved invoice. You can pick another profile of the same kind.'}</div>}
+              </div>
 
               <div className="form-group">
                 <label className="form-label">Invoice language</label>
@@ -8,7 +85,8 @@
                     return (
                       <button
                         key={l.id} type="button"
-                        onClick={() => setLanguage(l.id)}
+                        onClick={() => chooseLanguage(l.id)}
+                        disabled={locked && !active}
                         aria-pressed={active}
                         style={{
                           flex: 1, padding: '10px 8px', borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: 'pointer',
@@ -40,7 +118,7 @@
                 </div>
               </div>
 
-              {brand === 'business' && (
+              {brand !== 'seniors' && (
                 <AutocompleteField
                   label="Company Name"
                   value={clientCompany}
@@ -52,7 +130,7 @@
               )}
 
               <AutocompleteField
-                label={brand === 'business' ? 'Contact Name' : 'Client Name'}
+                label={brand !== 'seniors' ? 'Contact Name' : 'Client Name'}
                 required
                 inputRef={clientInputRef}
                 value={clientName}
@@ -147,11 +225,11 @@
                 {lineItems.map((item, idx) => (
                   <div key={item._id} className="line-item">
                     {/* Seniors always shows the price-list picker. Business shows it only once a catalog exists. */}
-                    {(brand !== 'business' || getServices(brand).length > 0) && (
+                    {(brand === 'seniors' || getServices(brand).length > 0) && (
                       <div className="form-group" style={{ marginBottom: 0 }}>
-                        <label className="form-label">{brand === 'business' ? 'Quick add' : 'Service'}</label>
+                        <label className="form-label">{brand !== 'seniors' ? 'Quick add' : 'Service'}</label>
                         <select className="form-control" value={item.service_id} onChange={e => handleServiceSelect(idx, e.target.value)}>
-                          <option value="">{brand === 'business' ? '— Custom (type below) —' : '— Select a service —'}</option>
+                          <option value="">{brand !== 'seniors' ? '— Custom (type below) —' : '— Select a service —'}</option>
                           {getServices(brand).map(s => (
                             <option key={s.id} value={s.id}>{s.name} ({s.rate > 0 ? formatCAD(s.rate) + s.unitLabel : 'Free'})</option>
                           ))}
@@ -159,10 +237,10 @@
                       </div>
                     )}
 
-                    {(item.service_id === 'custom' || brand === 'business') && (
+                    {(item.service_id === 'custom' || brand !== 'seniors') && (
                       <div className="form-group" style={{ marginBottom: 0 }}>
-                        <label className="form-label">{brand === 'business' ? 'Service' : 'Custom Name'}</label>
-                        <input className="form-control" value={item.service_name} onChange={e => updateLine(idx, 'service_name', e.target.value)} placeholder={brand === 'business' ? 'e.g. AI Opportunity Assessment' : 'e.g. ChatGPT Setup'} />
+                        <label className="form-label">{brand !== 'seniors' ? 'Service' : 'Custom Name'}</label>
+                        <input className="form-control" value={item.service_name} onChange={e => updateLine(idx, 'service_name', e.target.value)} placeholder={brand !== 'seniors' ? 'e.g. AI Opportunity Assessment' : 'e.g. ChatGPT Setup'} />
                       </div>
                     )}
 
@@ -184,7 +262,7 @@
                         </>
                       ) : (
                         <>
-                          <NumInput label="Qty / Hrs" value={item.quantity} min={brand === 'business' ? '0.25' : '0.5'} step={brand === 'business' ? '0.25' : '0.5'} style={{ width: 80 }}
+                          <NumInput label="Qty / Hrs" value={item.quantity} min={brand !== 'seniors' ? '0.25' : '0.5'} step={brand !== 'seniors' ? '0.25' : '0.5'} style={{ width: 80 }}
                             onChange={e => updateLine(idx, 'quantity', e.target.value === '' ? '' : parseFloat(e.target.value))} />
                           <NumInput label="Rate (CAD)" value={item.rate} min="0" step="0.01" style={{ width: 100 }}
                             onChange={e => updateLine(idx, 'rate', e.target.value === '' ? '' : parseFloat(e.target.value))} />
@@ -236,12 +314,12 @@
 
               <div className="toggle-row" style={{ marginBottom: 0 }}>
                 <label className="toggle">
-                  <input type="checkbox" checked={gstEnabled} onChange={e => setGstEnabled(e.target.checked)} />
+                  <input type="checkbox" checked={chargeTax} disabled={taxMustBeOff} onChange={e => setGstEnabled(e.target.checked)} />
                   <span className="toggle-slider" />
                 </label>
-                <span><strong>Include {taxLabel}{province ? ` (${taxRate}%)` : ''}</strong>{!province && ' — Select province first'}</span>
+                <span><strong>Include {taxLabel}{province ? ` (${taxRate}%)` : ''}</strong>{!province && ' — Select province first'}{taxMustBeOff && <div style={{ fontSize: 13, color: 'var(--muted)' }}>Off: this sender is a small supplier (not registered). Change that in Settings when you register.</div>}</span>
               </div>
-              {gstEnabled && (storedNumbers.gst || activeFor(taxSettings, brand)) && (
+              {chargeTax && (storedNumbers.gst || taxOnByDefault) && (
                 <div className="toggle-row" style={{ marginTop: 10, marginBottom: 0 }}>
                   <label className="toggle">
                     <input type="checkbox" checked={showNumbers} onChange={e => setShowNumbers(e.target.checked)} />
@@ -256,7 +334,7 @@
                 {totals.discountAmount > 0 && (
                   <div className="form-totals-row discount"><span>Discount</span><span>-{formatCAD(totals.discountAmount)}</span></div>
                 )}
-                {gstEnabled && (
+                {chargeTax && (
                   <div className="form-totals-row"><span>{taxLabel} ({taxRate}%)</span><span>{formatCAD(totals.gstAmount)}</span></div>
                 )}
                 <div className="form-totals-row total"><span>Total Due</span><span>{formatCAD(totals.total)}</span></div>
@@ -284,7 +362,7 @@
             </div>
           </div>
 
-          <button type="submit" className="btn btn-primary" style={{ width: '100%', fontSize: 16, padding: '14px' }} disabled={saving}>
+          <button type="submit" className="btn btn-primary" style={{ width: '100%', fontSize: 16, padding: '14px' }} disabled={saving || !book || !taxLoaded}>
             {saving ? 'Saving…' : isEditing ? 'Update Invoice' : 'Create Invoice'}
           </button>
         </form>
