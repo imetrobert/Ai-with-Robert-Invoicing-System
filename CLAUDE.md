@@ -33,7 +33,7 @@ re-explore the repo. For any change, open only the file(s) named below.
 | Business profiles, NEQ, display names, old-invoice address, frozen sender (read `docs/business-profiles.md`) | page `src/components/Profiles.jsx` (route `/profiles`), rules `src/lib/issuer.js`, data `src/lib/profiles.js`, on-screen header `IssuerHeader.jsx`; test `node scripts/check_profiles.mjs` |
 | Client-facing wording EN/FR, fr-CA formatting | `src/lib/i18n.js` |
 | Money, dates, GST/QST (5% / 9.975%), invoice numbering | `src/lib/invoiceUtils.js` |
-| Service catalog and rates | `src/lib/services.js` (`BUSINESS_SERVICES` = Business price list, keep equal to the Pricing section on biz.aiwithrobert.com and FX_PRICE in the toolkit) |
+| Service catalog and rates, EN and FR | `src/lib/services.js` (`BUSINESS_SERVICES` = Business price list, keep equal to the Pricing section on biz.aiwithrobert.com and FX_PRICE in the toolkit; every item needs `nameFr` and `descriptionFr` or the checks fail; Hub invoices list both catalogs) |
 | PDF layout | `src/lib/pdfGenerator.js` |
 | Email sending (EmailJS; template Subject is `{{subject}}`) | wording and layout `src/lib/emailTemplate.js`, sending `src/lib/emailService.js` |
 | EmailJS quota log (200 per cycle, resets on the 10th) | `src/lib/emailLog.js` + table `email_send_log` |
@@ -50,23 +50,26 @@ re-explore the repo. For any change, open only the file(s) named below.
 
 | File | Lines | What | Find with |
 |------|-------|------|-----------|
-| `src/App.jsx` | ~60 | Router + auth gate. Routes: `/login`, `/`, `/invoice/new`, `/invoice/:id`, `/invoice/:id/edit`, `/invoice/public/:token`, `/tax-summary` | `grep -n "Route " src/App.jsx` |
-| `Dashboard.jsx` | ~700 | Invoice list, All/Seniors/Business toggle, filters, CSV export, EmailJS quota card | `grep -n "^function\|^  async function\|^  function" ...` |
-| `InvoiceForm.jsx` | ~690 | Create/edit: brand + language selectors, line items, discounts, autocomplete | same |
+| `src/App.jsx` | ~60 | Router + auth gate. Routes: `/login`, `/`, `/invoice/new`, `/invoice/:id`, `/invoice/:id/edit`, `/invoice/public/:token`, `/tax-summary`, `/tax-settings`, `/tax-remittances`, `/profiles`, `/expenses` | `grep -n "Route " src/App.jsx` |
+| `Dashboard.jsx` | ~730 | Invoice list, All/Seniors/Business toggle (Hub appears once a Hub invoice exists), filters, CSV export, EmailJS quota card | `grep -n "^function\|^  async function\|^  function" ...` |
+| `InvoiceForm.jsx` | ~970 | Create/edit: issued-by profile, brand + language selectors, line items, discounts, autocomplete | same |
 | `InvoiceView.jsx` | ~400 | Internal single-invoice view (send, mark paid, PDF) | |
 | `InvoicePublic.jsx` | | Client link, no login (uses RPC `invoice_by_token`) | |
 | `TaxSummary.jsx` | ~415 | GST/QST report; combines both brands | `getTaxBreakdown` |
-| `Login.jsx`, `Navbar.jsx` | small | Auth screen; top bar plus, on phones (720px and under), a bottom tab bar (Invoices, New, Tax, Settings) | |
+| `Profiles.jsx`, `IssuerHeader.jsx` | ~200, ~30 | Business profiles page (linked from Tax Settings and the desktop bar); sender header on screen | |
+| `Login.jsx`, `Navbar.jsx` | small | Auth screen; top bar plus, on phones (720px and under), a bottom tab bar (Invoices, Expenses, New, Tax, Settings) | |
 | `src/index.css` | | All styles (`.navbar-*` etc.). The brand theme (Seniors sky, Business gold, Both neutral) is the last block, `:root[data-brand=...]`, driven by `src/lib/brandTheme.js`; the "Large touch UI" block after it sets the big text, 48px buttons/fields and the phone tab bar (to resize everything, change the values there) (set by the dashboard switcher and by the invoice on screen; navbar logo follows it) | grep the class |
 
 Surveys are NOT in this app any more: they moved to the toolkit (Surveys screen, `survey_responses` table).
 
 ## Database (see `supabase/schema.sql`)
 
-`invoices` (has `brand`, `client_company`, `language`, `view_token`, `email_log`),
-view `invoice_public_v`, RPCs `invoice_by_token`, `increment_invoice_view`,
+`invoices` (has `brand`, `client_company`, `language`, `view_token`, `email_log`, `profile_id`, `issuer_snapshot`,
+`issuer_locked`), `legal_entities` (column is `address_line`), `business_profiles`, `invoice_settings`,
+view `invoice_public_v`, RPCs `invoice_by_token`, `invoice_issuer_for`, `increment_invoice_view`,
 `increment_invoice_pdf_download`, and `email_send_log` (survives invoice deletion).
-RLS: authenticated users only; anon reaches data only through the RPC/view.
+The business-profiles objects are live but not yet in `supabase/schema.sql`; their contract is in `docs/business-profiles.md`.
+RLS: `invoices` and the profile tables are for accounts with the invoicing app only; anon reaches data only through the RPC/view.
 
 ## Cheap-edit habits
 
