@@ -1,0 +1,19 @@
+@@@ FILE: src/lib/services.js
+@@@ FIND
+    rate: 3950.00, unit: 'flat', unitLabel: '',
+  },
+@@@ REPLACE
+    rate: 3950.00, unit: 'flat', unitLabel: '',
+  },
+  {
+    id: 'biz-consult-hourly',
+    nameFr: "Consultation individuelle en IA (à l'heure)",
+    descriptionFr: "Séance de travail individuelle pour un travailleur autonome ou le propriétaire unique d'une entreprise, qui veut une aide ciblée plutôt qu'un forfait complet",
+    name: 'One-on-One AI Consult (hourly)',
+    description: 'Individual working session for a sole proprietor or the single owner of a business who wants targeted help instead of a full package',
+    rate: 175.00, unit: 'hour', unitLabel: '/hr',
+  },
+@@@ END
+@@@ APPEND: docs/HISTORY.md
+- 2026-12-27: added the Business one-on-one consult ($175/hr, biz-consult-hourly) to the quick-add list, EN and FR, to match the website and the toolkit. No other rate changed.
+@@@ END
