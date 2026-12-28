@@ -159,10 +159,10 @@ export const BUSINESS_SERVICES = [
   },
   {
     id: 'biz-hourly',
-    nameFr: "Aide supplémentaire (à l’heure)",
-    descriptionFr: "Aide pratique additionnelle en dehors d'un forfait",
-    name: 'Extra help (hourly)',
-    description: 'Additional hands-on help outside a package',
+    nameFr: "Aide de suivi (à l'heure)",
+    descriptionFr: "Aide de suivi pour les clients qui ont déjà un forfait",
+    name: 'Follow-up help (hourly)',
+    description: 'Follow-up help for clients who already have a package',
     rate: 150.00, unit: 'hour', unitLabel: '/hr',
   },
 ]
