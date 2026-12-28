@@ -1,0 +1,43 @@
+@@@ FILE: CLAUDE.md
+@@@ FIND
+| Service catalog and rates | `src/lib/services.js` (`BUSINESS_SERVICES` = Business price list, keep equal to the Pricing section on biz.aiwithrobert.com and FX_PRICE in the toolkit) |
+@@@ REPLACE
+| Service catalog and rates, EN and FR | `src/lib/services.js` (`BUSINESS_SERVICES` = Business price list, keep equal to the Pricing section on biz.aiwithrobert.com and FX_PRICE in the toolkit; every item needs `nameFr` and `descriptionFr` or the checks fail; Hub invoices list both catalogs) |
+@@@ END
+@@@ FIND
+| `src/App.jsx` | ~60 | Router + auth gate. Routes: `/login`, `/`, `/invoice/new`, `/invoice/:id`, `/invoice/:id/edit`, `/invoice/public/:token`, `/tax-summary` | `grep -n "Route " src/App.jsx` |
+@@@ REPLACE
+| `src/App.jsx` | ~60 | Router + auth gate. Routes: `/login`, `/`, `/invoice/new`, `/invoice/:id`, `/invoice/:id/edit`, `/invoice/public/:token`, `/tax-summary`, `/tax-settings`, `/tax-remittances`, `/profiles`, `/expenses` | `grep -n "Route " src/App.jsx` |
+@@@ END
+@@@ FIND
+| `Dashboard.jsx` | ~700 | Invoice list, All/Seniors/Business toggle, filters, CSV export, EmailJS quota card | `grep -n "^function\|^  async function\|^  function" ...` |
+@@@ REPLACE
+| `Dashboard.jsx` | ~730 | Invoice list, All/Seniors/Business toggle (Hub appears once a Hub invoice exists), filters, CSV export, EmailJS quota card | `grep -n "^function\|^  async function\|^  function" ...` |
+@@@ END
+@@@ FIND
+| `InvoiceForm.jsx` | ~690 | Create/edit: brand + language selectors, line items, discounts, autocomplete | same |
+@@@ REPLACE
+| `InvoiceForm.jsx` | ~970 | Create/edit: issued-by profile, brand + language selectors, line items, discounts, autocomplete | same |
+@@@ END
+@@@ FIND
+| `Login.jsx`, `Navbar.jsx` | small | Auth screen; top bar plus, on phones (720px and under), a bottom tab bar (Invoices, New, Tax, Settings) | |
+@@@ REPLACE
+| `Profiles.jsx`, `IssuerHeader.jsx` | ~200, ~30 | Business profiles page (linked from Tax Settings and the desktop bar); sender header on screen | |
+| `Login.jsx`, `Navbar.jsx` | small | Auth screen; top bar plus, on phones (720px and under), a bottom tab bar (Invoices, Expenses, New, Tax, Settings) | |
+@@@ END
+@@@ FIND
+`invoices` (has `brand`, `client_company`, `language`, `view_token`, `email_log`),
+view `invoice_public_v`, RPCs `invoice_by_token`, `increment_invoice_view`,
+`increment_invoice_pdf_download`, and `email_send_log` (survives invoice deletion).
+RLS: authenticated users only; anon reaches data only through the RPC/view.
+@@@ REPLACE
+`invoices` (has `brand`, `client_company`, `language`, `view_token`, `email_log`, `profile_id`, `issuer_snapshot`,
+`issuer_locked`), `legal_entities` (column is `address_line`), `business_profiles`, `invoice_settings`,
+view `invoice_public_v`, RPCs `invoice_by_token`, `invoice_issuer_for`, `increment_invoice_view`,
+`increment_invoice_pdf_download`, and `email_send_log` (survives invoice deletion).
+The business-profiles objects are live but not yet in `supabase/schema.sql`; their contract is in `docs/business-profiles.md`.
+RLS: `invoices` and the profile tables are for accounts with the invoicing app only; anon reaches data only through the RPC/view.
+@@@ END
+@@@ APPEND: docs/HISTORY.md
+- 2026-12-27: repo map in CLAUDE.md brought up to date (business profiles, routes, bilingual catalog, database objects, phone tabs).
+@@@ END
