@@ -54,3 +54,4 @@ Goal: after retirement the business should bring in about $1.5K net a month, fil
 
 ## 2026-12-27: business profiles, NEQ, frozen sender
 Added Business profiles (Settings): legal entity (owner, NEQ, address, private notes) shared by profiles (Hub, Seniors, Business), bilingual legal names, default profile, small-supplier enforcement (no tax unless registered), French catalog wording, sender frozen when an invoice leaves Draft, invoices limited to the invoicing app. Street address and phone removed from the code; they are typed in the app. Database step is applied through the Supabase AI assistant before the app; `supabase/schema.sql` does not include it yet. Why and how: `docs/business-profiles.md`.
+- 2026-12-27: added the Business one-on-one consult ($175/hr, biz-consult-hourly) to the quick-add list, EN and FR, to match the website and the toolkit. No other rate changed.

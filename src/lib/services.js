@@ -134,6 +134,14 @@ export const BUSINESS_SERVICES = [
     rate: 3950.00, unit: 'flat', unitLabel: '',
   },
   {
+    id: 'biz-consult-hourly',
+    nameFr: "Consultation individuelle en IA (à l'heure)",
+    descriptionFr: "Séance de travail individuelle pour un travailleur autonome ou le propriétaire unique d'une entreprise, qui veut une aide ciblée plutôt qu'un forfait complet",
+    name: 'One-on-One AI Consult (hourly)',
+    description: 'Individual working session for a sole proprietor or the single owner of a business who wants targeted help instead of a full package',
+    rate: 175.00, unit: 'hour', unitLabel: '/hr',
+  },
+  {
     id: 'biz-talk',
     nameFr: "Conférence pour un groupe d'affaires",
     descriptionFr: "Présentation pour votre groupe ou votre événement (prix de départ, confirmé dans la proposition)",
