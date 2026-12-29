@@ -125,8 +125,9 @@ function drawBody(doc, invoice, margin, pageW, who, shift) {
   const billBottom = _drawMetaAndBillTo(doc, invoice, margin, pageW, 62 + shift)
   // Start the table below the Bill To block even when a company + attn line makes it taller.
   _drawServicesTable(doc, invoice, margin, Math.max(96 + shift, billBottom + 8))
-  _drawTotals(doc, invoice, margin, pageW)
-  _drawNotes(doc, invoice, margin, pageW)
+  const totalsBottom = _drawTotals(doc, invoice, margin, pageW)
+  const notesBottom = _drawNotes(doc, invoice, margin, pageW)
+  _drawHowToPay(doc, margin, pageW, who, Math.max(totalsBottom, notesBottom))
   _drawFooter(doc, invoice, doc.internal.pageSize.getHeight(), margin, pageW, who)
 }
 
@@ -273,10 +274,11 @@ function _drawTotals(doc, invoice, margin, pageW) {
   doc.setTextColor(...BRAND.navy)
   doc.text(L(partly ? 'balanceDue' : 'totalDue'), lc, ty + 6.5)
   doc.text(money(partly ? balanceDue(invoice) : (invoice.total || 0)), rc, ty + 6.5, { align: 'right' })
+  return ty + 11
 }
 
 function _drawNotes(doc, invoice, margin, pageW) {
-  if (!invoice.notes) return
+  if (!invoice.notes) return 0
   const totalsY = doc.lastAutoTable.finalY + 8
   const totalsX = pageW - margin - 70
   doc.setFont('helvetica', 'bold')
@@ -288,6 +290,25 @@ function _drawNotes(doc, invoice, margin, pageW) {
   doc.setTextColor(...BRAND.gray)
   const lines = doc.splitTextToSize(invoice.notes, totalsX - margin - 10)
   doc.text(lines, margin, totalsY + 7)
+  return totalsY + 7 + lines.length * 3.5
+}
+
+// Right-aligned under the totals, and below the notes so long notes never collide with it.
+// Starts a new page when it would run into the footer.
+function _drawHowToPay(doc, margin, pageW, who, bottom) {
+  const footerRoom = who.legacy ? 22 : 42
+  let y = bottom + 8
+  if (y + 11 > doc.internal.pageSize.getHeight() - footerRoom) { doc.addPage(); y = margin }
+  const right = pageW - margin
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(8)
+  doc.setTextColor(...BRAND.blue)
+  doc.text(pdfSafe(L('howToPay')), right, y, { align: 'right' })
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8.5)
+  doc.setTextColor(...BRAND.dark)
+  doc.text(pdfSafe(L('payCheque')), right, y + 5, { align: 'right' })
+  doc.text(pdfSafe(L('payEtransfer')), right, y + 9.5, { align: 'right' })
 }
 
 function _drawFooter(doc, invoice, pageH, margin, pageW, who) {

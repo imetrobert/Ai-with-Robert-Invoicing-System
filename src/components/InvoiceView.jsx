@@ -338,6 +338,11 @@ export default function InvoiceView() {
                   <div className="totals-row total"><span>{L('totalDueCad')}</span><span>{money(invoice.total || 0)}</span></div>
                 )}
               </div>
+              <div style={{ marginTop: 12, textAlign: 'right', fontSize: 14, overflowWrap: 'anywhere' }}>
+                <div style={{ fontWeight: 700 }}>{L('howToPay')}</div>
+                <div>{L('payCheque')}</div>
+                <div>{L('payEtransfer')}</div>
+              </div>
             </div>
           </div>
 

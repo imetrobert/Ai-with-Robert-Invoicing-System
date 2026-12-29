@@ -184,6 +184,15 @@ ${identity}
           </td>
         </tr>
 
+        <!-- How to pay -->
+        <tr>
+          <td style="padding:0 36px 24px;text-align:right;font-size:13px;color:#1e293b;line-height:1.7;">
+            <div style="font-weight:700;">${L('howToPay')}</div>
+            <div>${L('payCheque')}</div>
+            <div>${L('payEtransfer')}</div>
+          </td>
+        </tr>
+
         ${invoice.notes ? `
         <!-- Notes -->
         <tr>

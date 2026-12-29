@@ -194,6 +194,12 @@ export default function InvoicePublic() {
               )}
             </div>
 
+            <div style={{ marginTop: 12, textAlign: 'right', fontSize: 13, overflowWrap: 'anywhere' }}>
+              <div style={{ fontWeight: 700 }}>{L('howToPay')}</div>
+              <div>{L('payCheque')}</div>
+              <div>{L('payEtransfer')}</div>
+            </div>
+
             {/* Notes */}
             {invoice.notes && (
               <div style={{ marginTop: 20, padding: '12px 14px', background: 'var(--bg)', borderLeft: '3px solid var(--blue)', borderRadius: 4 }}>
