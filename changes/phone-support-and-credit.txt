@@ -1,0 +1,216 @@
+@@@ NEW FILE: src/lib/phoneSupport.js
+// Phone support: $20 for the first 15 minutes, then $25 for each further 15 minutes started,
+// capped at 4 hours ($395). To change the price, change the numbers here and in the wording below.
+export const PHONE_FIRST = 20
+export const PHONE_NEXT = 25
+export const PHONE_CAP_MINUTES = 240
+
+export function phoneAmount(minutes) {
+  const m = Math.min(minutes, PHONE_CAP_MINUTES)
+  if (!(m > 0)) return 0
+  return PHONE_FIRST + PHONE_NEXT * Math.max(0, Math.ceil((m - 15) / 15))
+}
+
+// The breakdown printed as the line's description.
+export function phoneDescription(minutes, lang = 'en') {
+  if (!(minutes > 0)) return ''
+  const fr = lang === 'fr'
+  const capped = minutes > PHONE_CAP_MINUTES
+  const extra = Math.max(0, Math.min(minutes, PHONE_CAP_MINUTES) - 15)
+  const extraCost = phoneAmount(minutes) - PHONE_FIRST
+  let text = fr
+    ? `${minutes} minute${minutes > 1 ? 's' : ''} : les 15 premières à ${PHONE_FIRST} $`
+    : `${minutes} minute${minutes > 1 ? 's' : ''}: first 15 at $${PHONE_FIRST}`
+  if (extra === 15) text += fr ? `, puis 15 de plus à ${PHONE_NEXT} $` : `, then 15 more at $${PHONE_NEXT}`
+  else if (extra > 0) text += fr
+    ? `, puis ${extra} de plus à ${PHONE_NEXT} $ par tranche de 15 minutes entamée (${extraCost} $)`
+    : `, then ${extra} more at $${PHONE_NEXT} per 15 minutes started ($${extraCost})`
+  if (capped) text += fr ? ` ; plafonné à 4 heures (${phoneAmount(minutes)} $)` : `; capped at 4 hours ($${phoneAmount(minutes)})`
+  return text
+}
+@@@ END
+
+@@@ FILE: src/lib/services.js
+@@@ FIND
+export const SERVICES = [
+@@@ REPLACE
+import { phoneDescription } from './phoneSupport.js'
+
+// Two quick-adds offered on every brand. They have no list price: phone support is worked out from the
+// minutes (phoneSupport.js) and a credit is typed in. Kept above SERVICES so check_prices.py ignores them.
+export const EXTRA_SERVICES = [
+  {
+    id: 'phone-support',
+    nameFr: "Soutien téléphonique",
+    descriptionFr: "",
+    name: 'Phone support',
+    description: '',
+    pick: 'Phone support ($20 first 15 min, then $25 per 15)',
+    rate: 0, unit: 'flat', unitLabel: '',
+  },
+  {
+    id: 'credit',
+    nameFr: "Crédit",
+    descriptionFr: "",
+    name: 'Credit',
+    description: '',
+    pick: 'Credit (takes an amount off)',
+    rate: 0, unit: 'flat', unitLabel: '',
+  },
+]
+
+export const SERVICES = [
+@@@ END
+
+@@@ FILE: src/lib/services.js
+@@@ FIND
+      ? [...SERVICES, ...BUSINESS_SERVICES].find(x => x.id === line.service_id) : null
+@@@ REPLACE
+      ? [...SERVICES, ...BUSINESS_SERVICES, ...EXTRA_SERVICES].find(x => x.id === line.service_id) : null
+@@@ END
+
+@@@ FILE: src/lib/services.js
+@@@ FIND
+    if ([svc.description, svc.descriptionFr].includes(line.description)) out.description = want.description
+@@@ REPLACE
+    if ([svc.description, svc.descriptionFr].includes(line.description)) out.description = want.description
+    if (svc.id === 'phone-support') {
+      // An untouched breakdown follows the language; an edited one stays as typed.
+      const minutes = parseInt(line.description, 10)
+      if ([phoneDescription(minutes, 'en'), phoneDescription(minutes, 'fr')].includes(line.description)) out.description = phoneDescription(minutes, lang)
+    }
+@@@ END
+
+@@@ FILE: src/lib/usualServices.js
+@@@ FIND
+    .filter(r => (r.brand || 'seniors') === brandId && Array.isArray(r.services) && r.services.some(s => s.service_name))
+@@@ REPLACE
+    .filter(r => (r.brand || 'seniors') === brandId && Array.isArray(r.services) && r.services.some(isUsual))
+@@@ END
+
+@@@ FILE: src/lib/usualServices.js
+@@@ FIND
+  const lines = recent.map(r => r.services.filter(s => s.service_name))
+@@@ REPLACE
+  const lines = recent.map(r => r.services.filter(isUsual))
+@@@ END
+
+@@@ FILE: src/lib/usualServices.js
+@@@ FIND
+const keyOf = (s) => (s.service_id && s.service_id !== 'custom' ? s.service_id : '') || (s.service_name || '').trim().toLowerCase()
+@@@ REPLACE
+// Phone calls and credits are one-offs, never pre-filled.
+const isUsual = s => !!s.service_name && s.service_id !== 'phone-support' && s.service_id !== 'credit'
+const keyOf = (s) => (s.service_id && s.service_id !== 'custom' ? s.service_id : '') || (s.service_name || '').trim().toLowerCase()
+@@@ END
+
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+import { getServices, catalogText, localizeLines } from '../lib/services'
+@@@ REPLACE
+import { getServices, catalogText, localizeLines, EXTRA_SERVICES } from '../lib/services'
+import { phoneAmount, phoneDescription } from '../lib/phoneSupport'
+@@@ END
+
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+    const svc = getServices(brand).find(s => s.id === serviceId)
+@@@ REPLACE
+    const svc = [...getServices(brand), ...EXTRA_SERVICES].find(s => s.id === serviceId)
+@@@ END
+
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+                          {getServices(brand).map(s => (
+@@@ REPLACE
+                          {[...getServices(brand), ...EXTRA_SERVICES].map(s => (
+@@@ END
+
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+      if (!svc && brand !== 'seniors') return { ...item, service_id: 'custom' }
+@@@ REPLACE
+      if (!svc && brand !== 'seniors') return { ...item, service_id: 'custom', rate: Math.max(0, item.rate || 0) }
+@@@ END
+
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+  function addLine() { setLineItems(prev => [...prev, EMPTY_LINE(brand)]) }
+@@@ REPLACE
+  // Phone support: the minutes set the description (the breakdown) and the rate; quantity stays 1.
+  function setCallMinutes(idx, value) {
+    const minutes = parseInt(value, 10) || 0
+    setLineItems(prev => prev.map((item, i) => i !== idx ? item
+      : { ...item, quantity: 1, rate: phoneAmount(minutes), description: phoneDescription(minutes, language) }))
+  }
+
+  function addLine() { setLineItems(prev => [...prev, EMPTY_LINE(brand)]) }
+@@@ END
+
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+    if (lineItems.every(l => !l.service_name)) { setError('Add at least one service.'); return }
+@@@ REPLACE
+    if (lineItems.every(l => !l.service_name)) { setError('Add at least one service.'); return }
+    if (lineItems.some(l => l.service_id === 'credit' && l.rate && !l.service_name.trim())) { setError('Give the credit line a label.'); return }
+    if (lineItems.some(l => l.service_id === 'phone-support' && !l.rate && !l.description)) { setError('Enter the length of the phone call in minutes.'); return }
+    if (totals.subtotal < 0) { setError('The credit is larger than the charges. Lower the credit amount.'); return }
+@@@ END
+
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+      service_date: serviceDate, services: lineItems.filter(l => l.service_name),
+@@@ REPLACE
+      // Credit lines are saved last so they print under the services.
+      service_date: serviceDate, services: lineItems.filter(l => l.service_name).sort((a, b) => (a.service_id === 'credit') - (b.service_id === 'credit')),
+@@@ END
+
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+                            <option key={s.id} value={s.id}>{s.name} ({s.rate > 0 ? formatCAD(s.rate) + s.unitLabel : 'Free'})</option>
+@@@ REPLACE
+                            <option key={s.id} value={s.id}>{s.pick || `${s.name} (${s.rate > 0 ? formatCAD(s.rate) + s.unitLabel : 'Free'})`}</option>
+@@@ END
+
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+                    {(item.service_id === 'custom' || brand !== 'seniors') && (
+@@@ REPLACE
+                    {item.service_id === 'phone-support' && (
+                      <NumInput label="Call length (minutes)" value={parseInt(item.description, 10) || ''} min="1" step="1"
+                        onChange={e => setCallMinutes(idx, e.target.value)} />
+                    )}
+
+                    {(item.service_id === 'custom' || item.service_id === 'credit' || brand !== 'seniors') && (
+@@@ END
+
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+                        <input className="form-control" value={item.service_name} onChange={e => updateLine(idx, 'service_name', e.target.value)} placeholder={brand !== 'seniors' ? 'e.g. AI Opportunity Assessment' : 'e.g. ChatGPT Setup'} />
+@@@ REPLACE
+                        <input className="form-control" value={item.service_name} onChange={e => updateLine(idx, 'service_name', e.target.value)} placeholder={item.service_id === 'credit' ? 'e.g. Founding client credit' : brand !== 'seniors' ? 'e.g. AI Opportunity Assessment' : 'e.g. ChatGPT Setup'} />
+@@@ END
+
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+                      {item.service_id === 'group-workshop' ? (
+                        <>
+@@@ REPLACE
+                      {item.service_id === 'credit' ? (
+                        // Typed as a positive number (the iPhone keypad has no minus) and stored as negative.
+                        <NumInput label="Credit amount (CAD)" value={item.rate ? Math.abs(item.rate) : ''} min="0" step="0.01" style={{ width: 140 }}
+                          onChange={e => updateLine(idx, 'rate', -Math.abs(parseFloat(e.target.value) || 0) || 0)} />
+                      ) : item.service_id === 'group-workshop' ? (
+                        <>
+@@@ END
+
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+                    {lineTotal(item) > 0 && (
+@@@ REPLACE
+                    {lineTotal(item) !== 0 && (
+@@@ END
+
+@@@ APPEND: docs/HISTORY.md
+- 2026-12-29: added two quick-adds on every brand: Phone support (by the minute; price in src/lib/phoneSupport.js) and a Credit line (negative amount, own label, tax worked out on the net).
+@@@ END
