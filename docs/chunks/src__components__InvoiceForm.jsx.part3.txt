@@ -1,0 +1,35 @@
+[src/components/InvoiceForm.jsx lines 956-989; generated piece: copy FIND text from here; the change file names src/components/InvoiceForm.jsx]
+
+function NotesSuggest({ value, suggestions, onSelect }) {
+  const [show, setShow] = useState(false)
+  const [filtered, setFiltered] = useState([])
+
+  useEffect(() => {
+    if (value && value.length > 2) {
+      const matches = suggestions.filter(s =>
+        s && s.toLowerCase().includes(value.toLowerCase()) && s !== value
+      )
+      setFiltered(matches.slice(0, 5))
+      setShow(matches.length > 0)
+    } else {
+      setShow(false)
+    }
+  }, [value, suggestions])
+
+  if (!show) return null
+
+  return (
+    <div className="autocomplete-list" style={{ top: '100%' }}>
+      {filtered.map((item, i) => (
+        <div
+          key={i}
+          className="autocomplete-item"
+          onMouseDown={() => { onSelect(item); setShow(false) }}
+          style={{ fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+        >
+          {item}
+        </div>
+      ))}
+    </div>
+  )
+}

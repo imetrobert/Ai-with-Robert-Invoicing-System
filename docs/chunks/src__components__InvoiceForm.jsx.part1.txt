@@ -1,10 +1,11 @@
-[src/components/InvoiceForm.jsx lines 1-553; generated piece: copy FIND text from here; the change file names src/components/InvoiceForm.jsx]
+[src/components/InvoiceForm.jsx lines 1-524; generated piece: copy FIND text from here; the change file names src/components/InvoiceForm.jsx]
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import Navbar from './Navbar'
 import { LANGS } from '../lib/i18n'
-import { getServices, catalogText, localizeLines } from '../lib/services'
+import { getServices, catalogText, localizeLines, EXTRA_SERVICES } from '../lib/services'
+import { phoneAmount, phoneDescription } from '../lib/phoneSupport'
 import { fetchProfiles } from '../lib/profiles'
 import { pickProfile, taxStatus } from '../lib/issuer'
 import { taxNumbersProblem } from '../lib/taxNumbers'
@@ -470,11 +471,11 @@ export default function InvoiceForm() {
 
   function handleServiceSelect(idx, serviceId) {
     // Business "Custom" (empty id or 'custom') keeps the open-ended fields blank.
-    const svc = getServices(brand).find(s => s.id === serviceId)
+    const svc = [...getServices(brand), ...EXTRA_SERVICES].find(s => s.id === serviceId)
     setLineItems(prev => prev.map((item, i) => {
       if (i !== idx) return item
       // Business "Custom": keep whatever has been typed, just mark it open-ended.
-      if (!svc && brand !== 'seniors') return { ...item, service_id: 'custom' }
+      if (!svc && brand !== 'seniors') return { ...item, service_id: 'custom', rate: Math.max(0, item.rate || 0) }
       return {
         ...item, service_id: serviceId,
         ...(svc ? catalogText(svc, language) : { service_name: '', description: '' }),
@@ -486,6 +487,13 @@ export default function InvoiceForm() {
   function updateLine(idx, field, value) {
     const v = (field === 'quantity' || field === 'people' || field === 'rate') && value === '' ? 0 : value
     setLineItems(prev => prev.map((item, i) => i !== idx ? item : { ...item, [field]: v }))
+  }
+
+  // Phone support: the minutes set the description (the breakdown) and the rate; quantity stays 1.
+  function setCallMinutes(idx, value) {
+    const minutes = parseInt(value, 10) || 0
+    setLineItems(prev => prev.map((item, i) => i !== idx ? item
+      : { ...item, quantity: 1, rate: phoneAmount(minutes), description: phoneDescription(minutes, language) }))
   }
 
   function addLine() { setLineItems(prev => [...prev, EMPTY_LINE(brand)]) }
@@ -515,40 +523,3 @@ export default function InvoiceForm() {
     const people = item.service_id === 'group-workshop' ? (parseFloat(item.people) || 1) : 1
     return people * (parseFloat(item.quantity) || 1) * (parseFloat(item.rate) || 0)
   }
-
-  async function handleSave(e) {
-    e.preventDefault()
-    if (!book || book.error || !taxLoaded) { setError('Business profiles or tax settings are not loaded yet. Reload the page and try again.'); return }
-    if (!clientName.trim()) { setError('Client name is required.'); return }
-    if (lineItems.every(l => !l.service_name)) { setError('Add at least one service.'); return }
-    setSaving(true); setError('')
-
-    const payload = {
-      invoice_number: invoiceNumber, brand, language, client_name: clientName.trim(),
-      client_company: brand !== 'seniors' ? (clientCompany.trim() || null) : null,
-      client_email: clientEmail.trim() || null, province: province || null,
-      address_line1: addressLine1.trim() || null,
-      address_line2: addressLine2.trim() || null,
-      address_city: addressCity.trim() || null,
-      address_postal: addressPostal.trim() || null,
-      service_date: serviceDate, services: lineItems.filter(l => l.service_name),
-      discount_type: discountType,
-      discount_value: discountType !== 'none' ? parseFloat(discountValue) || 0 : 0,
-      discount_amount: totals.discountAmount, gst_enabled: chargeTax,
-      gst_amount: totals.gstAmount, subtotal: totals.subtotal,
-      total: totals.total, notes: notes.trim() || null, status,
-      due_date: dueDate || null,
-    }
-    if (book.available && !locked) payload.profile_id = profile?.id || null
-    // Keep a copy of the registration numbers on invoices that charge tax. An issued invoice keeps the ones it
-    // had; a draft or new one takes the sender's current numbers (never another legal entity's).
-    if (chargeTax) {
-      const mine = taxOnByDefault ? tax.nums : { gst: '', qst: '' }
-      if (locked) {
-        if (storedNumbers.gst || storedNumbers.qst) payload.show_tax_numbers = showNumbers
-      } else {
-        if (mine.gst || storedNumbers.gst) payload.gst_number = mine.gst || null
-        if (mine.qst || storedNumbers.qst) payload.qst_number = mine.qst || null
-        if (mine.gst || mine.qst) payload.show_tax_numbers = showNumbers
-      }
-    }

@@ -12,10 +12,12 @@ Rebuilt automatically on every push (workflow "Chunks for free Claude").
 - part 2: lines 569-730 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__Dashboard.jsx.part2.txt
   StatCard
 
-## src/components/InvoiceForm.jsx (46 KB, 968 lines)
+## src/components/InvoiceForm.jsx (48 KB, 989 lines)
 
-- part 1: lines 1-553 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__InvoiceForm.jsx.part1.txt
-  EMPTY_LINE, initialBrand, NumInput, AutocompleteField, handleChange, handleSelect, entity, fetchClients, unique, generateNumber, chooseLanguage, chooseProfile, changeBrand, loadInvoice, copyFrom, applyLeadParams, name, inLang, quoteLines, applyQuoteDiscount, importLead, prefillUsualServices, handleClientSelect, handleCompanySelect, handleServiceSelect, updateLine, addLine, removeLine, lineTotal, handleSave
-- part 2: lines 554-968 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__InvoiceForm.jsx.part2.txt
+- part 1: lines 1-524 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__InvoiceForm.jsx.part1.txt
+  EMPTY_LINE, initialBrand, NumInput, AutocompleteField, handleChange, handleSelect, entity, fetchClients, unique, generateNumber, chooseLanguage, chooseProfile, changeBrand, loadInvoice, copyFrom, applyLeadParams, name, inLang, quoteLines, applyQuoteDiscount, importLead, prefillUsualServices, handleClientSelect, handleCompanySelect, handleServiceSelect, updateLine, setCallMinutes, addLine, removeLine, lineTotal
+- part 2: lines 525-955 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__InvoiceForm.jsx.part2.txt
+  handleSave
+- part 3: lines 956-989 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__InvoiceForm.jsx.part3.txt
   NotesSuggest
 
