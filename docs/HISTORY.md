@@ -57,3 +57,4 @@ Added Business profiles (Settings): legal entity (owner, NEQ, address, private n
 - 2026-12-27: added the Business one-on-one consult ($175/hr, biz-consult-hourly) to the quick-add list, EN and FR, to match the website and the toolkit. No other rate changed.
 - 2026-12-27: repo map in CLAUDE.md brought up to date (business profiles, routes, bilingual catalog, database objects, phone tabs).
 - 2026-12-29: every client copy of an invoice (PDF, email, public page, on-screen) now shows a How to pay block under the totals, in the invoice's language.
+- 2026-12-29: added two quick-adds on every brand: Phone support (by the minute; price in src/lib/phoneSupport.js) and a Credit line (negative amount, own label, tax worked out on the net).

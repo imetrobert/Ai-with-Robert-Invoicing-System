@@ -1,3 +1,28 @@
+import { phoneDescription } from './phoneSupport.js'
+
+// Two quick-adds offered on every brand. They have no list price: phone support is worked out from the
+// minutes (phoneSupport.js) and a credit is typed in. Kept above SERVICES so check_prices.py ignores them.
+export const EXTRA_SERVICES = [
+  {
+    id: 'phone-support',
+    nameFr: "Soutien téléphonique",
+    descriptionFr: "",
+    name: 'Phone support',
+    description: '',
+    pick: 'Phone support ($20 first 15 min, then $25 per 15)',
+    rate: 0, unit: 'flat', unitLabel: '',
+  },
+  {
+    id: 'credit',
+    nameFr: "Crédit",
+    descriptionFr: "",
+    name: 'Credit',
+    description: '',
+    pick: 'Credit (takes an amount off)',
+    rate: 0, unit: 'flat', unitLabel: '',
+  },
+]
+
 export const SERVICES = [
   {
     id: 'online-session',
@@ -183,12 +208,17 @@ export const catalogText = (svc, lang) => lang === 'fr'
 export function localizeLines(lines, lang) {
   return lines.map(line => {
     const svc = line.service_id && line.service_id !== 'custom'
-      ? [...SERVICES, ...BUSINESS_SERVICES].find(x => x.id === line.service_id) : null
+      ? [...SERVICES, ...BUSINESS_SERVICES, ...EXTRA_SERVICES].find(x => x.id === line.service_id) : null
     if (!svc) return line
     const want = catalogText(svc, lang)
     const out = { ...line }
     if ([svc.name, svc.nameFr].includes(line.service_name)) out.service_name = want.service_name
     if ([svc.description, svc.descriptionFr].includes(line.description)) out.description = want.description
+    if (svc.id === 'phone-support') {
+      // An untouched breakdown follows the language; an edited one stays as typed.
+      const minutes = parseInt(line.description, 10)
+      if ([phoneDescription(minutes, 'en'), phoneDescription(minutes, 'fr')].includes(line.description)) out.description = phoneDescription(minutes, lang)
+    }
     return out
   })
 }

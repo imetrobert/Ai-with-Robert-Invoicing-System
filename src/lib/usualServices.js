@@ -6,6 +6,8 @@
 
 export const USUAL_LOOKBACK = 5
 
+// Phone calls and credits are one-offs, never pre-filled.
+const isUsual = s => !!s.service_name && s.service_id !== 'phone-support' && s.service_id !== 'credit'
 const keyOf = (s) => (s.service_id && s.service_id !== 'custom' ? s.service_id : '') || (s.service_name || '').trim().toLowerCase()
 const num = (v, fallback) => { const n = parseFloat(v); return Number.isFinite(n) && n > 0 ? n : fallback }
 
@@ -20,11 +22,11 @@ function usual(values) {
 
 export function usualServiceLines(rows, brandId) {
   const recent = (rows || [])
-    .filter(r => (r.brand || 'seniors') === brandId && Array.isArray(r.services) && r.services.some(s => s.service_name))
+    .filter(r => (r.brand || 'seniors') === brandId && Array.isArray(r.services) && r.services.some(isUsual))
     .slice(0, USUAL_LOOKBACK)
   if (!recent.length) return []
 
-  const lines = recent.map(r => r.services.filter(s => s.service_name))
+  const lines = recent.map(r => r.services.filter(isUsual))
   const newest = lines[0]
   const out = [], seen = new Set()
   for (const s of newest) {

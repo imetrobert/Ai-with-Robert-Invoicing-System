@@ -3,7 +3,8 @@ import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import Navbar from './Navbar'
 import { LANGS } from '../lib/i18n'
-import { getServices, catalogText, localizeLines } from '../lib/services'
+import { getServices, catalogText, localizeLines, EXTRA_SERVICES } from '../lib/services'
+import { phoneAmount, phoneDescription } from '../lib/phoneSupport'
 import { fetchProfiles } from '../lib/profiles'
 import { pickProfile, taxStatus } from '../lib/issuer'
 import { taxNumbersProblem } from '../lib/taxNumbers'
@@ -469,11 +470,11 @@ export default function InvoiceForm() {
 
   function handleServiceSelect(idx, serviceId) {
     // Business "Custom" (empty id or 'custom') keeps the open-ended fields blank.
-    const svc = getServices(brand).find(s => s.id === serviceId)
+    const svc = [...getServices(brand), ...EXTRA_SERVICES].find(s => s.id === serviceId)
     setLineItems(prev => prev.map((item, i) => {
       if (i !== idx) return item
       // Business "Custom": keep whatever has been typed, just mark it open-ended.
-      if (!svc && brand !== 'seniors') return { ...item, service_id: 'custom' }
+      if (!svc && brand !== 'seniors') return { ...item, service_id: 'custom', rate: Math.max(0, item.rate || 0) }
       return {
         ...item, service_id: serviceId,
         ...(svc ? catalogText(svc, language) : { service_name: '', description: '' }),
@@ -485,6 +486,13 @@ export default function InvoiceForm() {
   function updateLine(idx, field, value) {
     const v = (field === 'quantity' || field === 'people' || field === 'rate') && value === '' ? 0 : value
     setLineItems(prev => prev.map((item, i) => i !== idx ? item : { ...item, [field]: v }))
+  }
+
+  // Phone support: the minutes set the description (the breakdown) and the rate; quantity stays 1.
+  function setCallMinutes(idx, value) {
+    const minutes = parseInt(value, 10) || 0
+    setLineItems(prev => prev.map((item, i) => i !== idx ? item
+      : { ...item, quantity: 1, rate: phoneAmount(minutes), description: phoneDescription(minutes, language) }))
   }
 
   function addLine() { setLineItems(prev => [...prev, EMPTY_LINE(brand)]) }
@@ -520,6 +528,9 @@ export default function InvoiceForm() {
     if (!book || book.error || !taxLoaded) { setError('Business profiles or tax settings are not loaded yet. Reload the page and try again.'); return }
     if (!clientName.trim()) { setError('Client name is required.'); return }
     if (lineItems.every(l => !l.service_name)) { setError('Add at least one service.'); return }
+    if (lineItems.some(l => l.service_id === 'credit' && l.rate && !l.service_name.trim())) { setError('Give the credit line a label.'); return }
+    if (lineItems.some(l => l.service_id === 'phone-support' && !l.rate && !l.description)) { setError('Enter the length of the phone call in minutes.'); return }
+    if (totals.subtotal < 0) { setError('The credit is larger than the charges. Lower the credit amount.'); return }
     setSaving(true); setError('')
 
     const payload = {
@@ -530,7 +541,8 @@ export default function InvoiceForm() {
       address_line2: addressLine2.trim() || null,
       address_city: addressCity.trim() || null,
       address_postal: addressPostal.trim() || null,
-      service_date: serviceDate, services: lineItems.filter(l => l.service_name),
+      // Credit lines are saved last so they print under the services.
+      service_date: serviceDate, services: lineItems.filter(l => l.service_name).sort((a, b) => (a.service_id === 'credit') - (b.service_id === 'credit')),
       discount_type: discountType,
       discount_value: discountType !== 'none' ? parseFloat(discountValue) || 0 : 0,
       discount_amount: totals.discountAmount, gst_enabled: chargeTax,
@@ -782,17 +794,22 @@ export default function InvoiceForm() {
                         <label className="form-label">{brand !== 'seniors' ? 'Quick add' : 'Service'}</label>
                         <select className="form-control" value={item.service_id} onChange={e => handleServiceSelect(idx, e.target.value)}>
                           <option value="">{brand !== 'seniors' ? '— Custom (type below) —' : '— Select a service —'}</option>
-                          {getServices(brand).map(s => (
-                            <option key={s.id} value={s.id}>{s.name} ({s.rate > 0 ? formatCAD(s.rate) + s.unitLabel : 'Free'})</option>
+                          {[...getServices(brand), ...EXTRA_SERVICES].map(s => (
+                            <option key={s.id} value={s.id}>{s.pick || `${s.name} (${s.rate > 0 ? formatCAD(s.rate) + s.unitLabel : 'Free'})`}</option>
                           ))}
                         </select>
                       </div>
                     )}
 
-                    {(item.service_id === 'custom' || brand !== 'seniors') && (
+                    {item.service_id === 'phone-support' && (
+                      <NumInput label="Call length (minutes)" value={parseInt(item.description, 10) || ''} min="1" step="1"
+                        onChange={e => setCallMinutes(idx, e.target.value)} />
+                    )}
+
+                    {(item.service_id === 'custom' || item.service_id === 'credit' || brand !== 'seniors') && (
                       <div className="form-group" style={{ marginBottom: 0 }}>
                         <label className="form-label">{brand !== 'seniors' ? 'Service' : 'Custom Name'}</label>
-                        <input className="form-control" value={item.service_name} onChange={e => updateLine(idx, 'service_name', e.target.value)} placeholder={brand !== 'seniors' ? 'e.g. AI Opportunity Assessment' : 'e.g. ChatGPT Setup'} />
+                        <input className="form-control" value={item.service_name} onChange={e => updateLine(idx, 'service_name', e.target.value)} placeholder={item.service_id === 'credit' ? 'e.g. Founding client credit' : brand !== 'seniors' ? 'e.g. AI Opportunity Assessment' : 'e.g. ChatGPT Setup'} />
                       </div>
                     )}
 
@@ -803,7 +820,11 @@ export default function InvoiceForm() {
 
                     {/* Fix: was className="line-item-fields" which doesn't exist in CSS — correct class is line-item-inputs */}
                     <div className="line-item-inputs">
-                      {item.service_id === 'group-workshop' ? (
+                      {item.service_id === 'credit' ? (
+                        // Typed as a positive number (the iPhone keypad has no minus) and stored as negative.
+                        <NumInput label="Credit amount (CAD)" value={item.rate ? Math.abs(item.rate) : ''} min="0" step="0.01" style={{ width: 140 }}
+                          onChange={e => updateLine(idx, 'rate', -Math.abs(parseFloat(e.target.value) || 0) || 0)} />
+                      ) : item.service_id === 'group-workshop' ? (
                         <>
                           <NumInput label="People" value={item.people} min="1" step="1" style={{ width: 80 }}
                             onChange={e => updateLine(idx, 'people', e.target.value === '' ? '' : parseInt(e.target.value))} />
@@ -827,7 +848,7 @@ export default function InvoiceForm() {
                     </div>
 
                     {/* Fix: was className="line-item-amount" which has no CSS rule — use inline style */}
-                    {lineTotal(item) > 0 && (
+                    {lineTotal(item) !== 0 && (
                       <div style={{ fontSize: 15, color: 'var(--muted)', textAlign: 'right', marginTop: 4 }}>
                         {item.service_id === 'group-workshop'
                           ? `${item.people || 1} × ${item.quantity || 1} × ${formatCAD(item.rate || 0)} = `
