@@ -1,0 +1,125 @@
+@@@ FILE: src/lib/i18n.js
+@@@ FIND
+    thanks: 'Thank you for choosing AI With Robert!',
+@@@ REPLACE
+    howToPay: 'How to pay',
+    payCheque: 'Cheque: please make it payable to Robert Simon.',
+    payEtransfer: 'Interac e-transfer: invoices@aiwithrobert.com',
+    thanks: 'Thank you for choosing AI With Robert!',
+@@@ END
+
+@@@ FILE: src/lib/i18n.js
+@@@ FIND
+    thanks: "Merci d'avoir choisi AI With Robert !",
+@@@ REPLACE
+    howToPay: 'Comment payer',
+    payCheque: "Chèque : veuillez le libeller à l'ordre de Robert Simon.",
+    payEtransfer: 'Virement Interac : invoices@aiwithrobert.com',
+    thanks: "Merci d'avoir choisi AI With Robert !",
+@@@ END
+
+@@@ FILE: src/lib/pdfGenerator.js
+@@@ FIND
+  _drawTotals(doc, invoice, margin, pageW)
+  _drawNotes(doc, invoice, margin, pageW)
+@@@ REPLACE
+  const totalsBottom = _drawTotals(doc, invoice, margin, pageW)
+  const notesBottom = _drawNotes(doc, invoice, margin, pageW)
+  _drawHowToPay(doc, margin, pageW, who, Math.max(totalsBottom, notesBottom))
+@@@ END
+
+@@@ FILE: src/lib/pdfGenerator.js
+@@@ FIND
+  doc.text(money(partly ? balanceDue(invoice) : (invoice.total || 0)), rc, ty + 6.5, { align: 'right' })
+}
+@@@ REPLACE
+  doc.text(money(partly ? balanceDue(invoice) : (invoice.total || 0)), rc, ty + 6.5, { align: 'right' })
+  return ty + 11
+}
+@@@ END
+
+@@@ FILE: src/lib/pdfGenerator.js
+@@@ FIND
+  if (!invoice.notes) return
+@@@ REPLACE
+  if (!invoice.notes) return 0
+@@@ END
+
+@@@ FILE: src/lib/pdfGenerator.js
+@@@ FIND
+  doc.text(lines, margin, totalsY + 7)
+}
+@@@ REPLACE
+  doc.text(lines, margin, totalsY + 7)
+  return totalsY + 7 + lines.length * 3.5
+}
+
+// Right-aligned under the totals, and below the notes so long notes never collide with it.
+// Starts a new page when it would run into the footer.
+function _drawHowToPay(doc, margin, pageW, who, bottom) {
+  const footerRoom = who.legacy ? 22 : 42
+  let y = bottom + 8
+  if (y + 11 > doc.internal.pageSize.getHeight() - footerRoom) { doc.addPage(); y = margin }
+  const right = pageW - margin
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(8)
+  doc.setTextColor(...BRAND.blue)
+  doc.text(pdfSafe(L('howToPay')), right, y, { align: 'right' })
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8.5)
+  doc.setTextColor(...BRAND.dark)
+  doc.text(pdfSafe(L('payCheque')), right, y + 5, { align: 'right' })
+  doc.text(pdfSafe(L('payEtransfer')), right, y + 9.5, { align: 'right' })
+}
+@@@ END
+
+@@@ FILE: src/lib/emailTemplate.js
+@@@ FIND
+        ${invoice.notes ? `
+        <!-- Notes -->
+@@@ REPLACE
+        <!-- How to pay -->
+        <tr>
+          <td style="padding:0 36px 24px;text-align:right;font-size:13px;color:#1e293b;line-height:1.7;">
+            <div style="font-weight:700;">${L('howToPay')}</div>
+            <div>${L('payCheque')}</div>
+            <div>${L('payEtransfer')}</div>
+          </td>
+        </tr>
+
+        ${invoice.notes ? `
+        <!-- Notes -->
+@@@ END
+
+@@@ FILE: src/components/InvoicePublic.jsx
+@@@ FIND
+            {/* Notes */}
+@@@ REPLACE
+            <div style={{ marginTop: 12, textAlign: 'right', fontSize: 13, overflowWrap: 'anywhere' }}>
+              <div style={{ fontWeight: 700 }}>{L('howToPay')}</div>
+              <div>{L('payCheque')}</div>
+              <div>{L('payEtransfer')}</div>
+            </div>
+
+            {/* Notes */}
+@@@ END
+
+@@@ FILE: src/components/InvoiceView.jsx
+@@@ FIND
+                  <div className="totals-row total"><span>{L('totalDueCad')}</span><span>{money(invoice.total || 0)}</span></div>
+                )}
+              </div>
+@@@ REPLACE
+                  <div className="totals-row total"><span>{L('totalDueCad')}</span><span>{money(invoice.total || 0)}</span></div>
+                )}
+              </div>
+              <div style={{ marginTop: 12, textAlign: 'right', fontSize: 14, overflowWrap: 'anywhere' }}>
+                <div style={{ fontWeight: 700 }}>{L('howToPay')}</div>
+                <div>{L('payCheque')}</div>
+                <div>{L('payEtransfer')}</div>
+              </div>
+@@@ END
+
+@@@ APPEND: docs/HISTORY.md
+- 2026-12-29: every client copy of an invoice (PDF, email, public page, on-screen) now shows a How to pay block under the totals, in the invoice's language.
+@@@ END
