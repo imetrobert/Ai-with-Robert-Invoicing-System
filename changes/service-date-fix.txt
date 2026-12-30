@@ -1,0 +1,12 @@
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+  const [serviceDate, setServiceDate] = useState(new Date().toISOString().split('T')[0])
+  const [lineItems, setLineItems] = useState(() => [EMPTY_LINE(id ? DEFAULT_BRAND : initialBrand(searchParams))])
+@@@ REPLACE
+  const [serviceDate, setServiceDate] = useState(() => todayET())
+  const [lineItems, setLineItems] = useState(() => [EMPTY_LINE(id ? DEFAULT_BRAND : initialBrand(searchParams))])
+@@@ END
+
+@@@ APPEND: docs/HISTORY.md
+- 2026-12-29: a new invoice now starts with today's date in Montreal time as its service date (late in the evening it showed tomorrow).
+@@@ END
