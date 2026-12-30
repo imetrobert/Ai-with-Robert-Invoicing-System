@@ -1,0 +1,158 @@
+@@@ NEW FILE: src/lib/reminderRules.js
+// Payment reminder cadence (2026-12-30). Pure rules, no database access, so they can be tested.
+// A reminder stage is one day count in the cadence: with 3, 10, 20 an invoice 12 days late is at stage 2.
+import { balanceDue } from './payments.js'
+
+export const DEFAULT_CADENCE = [3, 10, 20]
+
+export function parseCadence(value) {
+  const raw = Array.isArray(value) ? value : String(value ?? '').split(/[^0-9]+/)
+  const days = [...new Set(raw.map(n => parseInt(n, 10)).filter(n => Number.isFinite(n) && n > 0))].sort((a, b) => a - b)
+  return days.length ? days : DEFAULT_CADENCE
+}
+
+export const cadenceText = value => parseCadence(value).join(', ')
+
+// How many cadence days the invoice has passed (0 = not late enough for a first reminder).
+export function stageFor(daysLate, cadence) {
+  if (!(Number(daysLate) > 0)) return 0
+  return parseCadence(cadence).filter(d => d <= Number(daysLate)).length
+}
+
+// The app's dates are Montreal dates; a reminder timestamp is UTC. Compare them as Montreal dates.
+const ET_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit' })
+export function etDate(iso) {
+  const d = new Date(iso)
+  return Number.isFinite(d.getTime()) ? ET_DATE.format(d) : ''
+}
+export function daysBetween(fromDate, toDate) {
+  const a = new Date(fromDate + 'T12:00:00Z').getTime()
+  const b = new Date(toDate + 'T12:00:00Z').getTime()
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return 0
+  return Math.round((b - a) / 86400000)
+}
+
+// The stage already reminded. reminder_count is used when the column exists; otherwise the last
+// reminder date is read against the due date, so the section still works before the SQL step is run.
+export function remindedStage(inv, cadence) {
+  const count = Number(inv?.reminder_count)
+  if (Number.isFinite(count) && count >= 0 && inv?.reminder_count !== null && inv?.reminder_count !== undefined) return count
+  if (!inv?.reminded_at || !inv?.due_date) return 0
+  return stageFor(daysBetween(inv.due_date, etDate(inv.reminded_at)), cadence)
+}
+
+// Every invoice that should show in the "Reminders due" section right now.
+export function dueReminders(invoices, cadence, daysOverdue) {
+  return (invoices || [])
+    .filter(inv => inv && inv.status === 'sent' && inv.due_date && balanceDue(inv) > 0)
+    .map(inv => {
+      const daysLate = daysOverdue(inv)
+      return { inv, daysLate, stage: stageFor(daysLate, cadence), done: remindedStage(inv, cadence) }
+    })
+    .filter(r => r.stage > 0 && r.stage > r.done)
+    .sort((a, b) => b.daysLate - a.daysLate)
+}
+
+// One line for an invoice: "Reminder 2 of 3 · last sent 12 Dec" or "Reminder 1 of 3 due".
+export function reminderLabel(inv, cadence, formatDate) {
+  const days = parseCadence(cadence)
+  const stage = Math.min(remindedStage(inv, cadence), days.length)
+  if (!stage) return `${days.length} reminders set: first at ${days[0]} days`
+  const when = inv?.reminded_at && formatDate ? formatDate(inv.reminded_at) : ''
+  return `Reminder ${stage} of ${days.length}` + (when ? ` · last sent ${when}` : '')
+}
+@@@ END
+@@@ NEW FILE: src/lib/reminders.js
+// Reading and saving the reminder cadence, and recording a reminder on an invoice.
+// The database columns are optional: every call here still works before the SQL step is run.
+import { supabase } from './supabase'
+import { DEFAULT_CADENCE, parseCadence } from './reminderRules.js'
+
+export async function fetchReminderCadence() {
+  const { data, error } = await supabase.from('invoice_settings').select('reminder_cadence').eq('id', 1).maybeSingle()
+  if (error) return DEFAULT_CADENCE   // column not added yet: use the defaults
+  return parseCadence(data?.reminder_cadence)
+}
+
+export async function saveReminderCadence(days) {
+  const { error } = await supabase.from('invoice_settings').update({ reminder_cadence: parseCadence(days) }).eq('id', 1)
+  return { error: error ? error.message : '' }
+}
+
+// Sets reminded_at and appends to email_log; adds reminder_count when that column exists.
+export async function recordReminder(id, now, emailLog, count) {
+  const base = { reminded_at: now, email_log: emailLog }
+  const payload = Number.isFinite(count) ? { ...base, reminder_count: count } : base
+  const first = await supabase.from('invoices').update(payload).eq('id', id)
+  if (!first.error) return { error: '' }
+  const retry = await supabase.from('invoices').update(base).eq('id', id)
+  return { error: retry.error ? retry.error.message : '' }
+}
+@@@ END
+@@@ NEW FILE: scripts/check_reminders.mjs
+// Checks the reminder cadence rules. Run: node scripts/check_reminders.mjs
+import { DEFAULT_CADENCE, parseCadence, cadenceText, stageFor, remindedStage, dueReminders } from '../src/lib/reminderRules.js'
+
+const bad = []
+const eq = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
+
+eq('default cadence', DEFAULT_CADENCE, [3, 10, 20])
+eq('parse a typed list', parseCadence('20, 3 ,10'), [3, 10, 20])
+eq('parse an array', parseCadence([10, 3, 3, 0, -2]), [3, 10])
+eq('empty falls back', parseCadence(''), [3, 10, 20])
+eq('nonsense falls back', parseCadence('abc'), [3, 10, 20])
+eq('text', cadenceText([3, 10, 20]), '3, 10, 20')
+
+eq('not late', stageFor(0, DEFAULT_CADENCE), 0)
+eq('before the first day', stageFor(2, DEFAULT_CADENCE), 0)
+eq('first stage', stageFor(3, DEFAULT_CADENCE), 1)
+eq('still first stage', stageFor(9, DEFAULT_CADENCE), 1)
+eq('second stage', stageFor(10, DEFAULT_CADENCE), 2)
+eq('third stage', stageFor(25, DEFAULT_CADENCE), 3)
+
+const due = '2026-12-01'
+const inv = (over = {}) => ({ id: '1', status: 'sent', due_date: due, total: 100, payments: [], ...over })
+eq('no reminder yet', remindedStage(inv(), DEFAULT_CADENCE), 0)
+eq('count wins when present', remindedStage(inv({ reminder_count: 2, reminded_at: '2026-12-04T12:00:00Z' }), DEFAULT_CADENCE), 2)
+eq('last reminder read against the due date', remindedStage(inv({ reminded_at: '2026-12-11T15:00:00Z' }), DEFAULT_CADENCE), 2)
+eq('reminder sent on the due date', remindedStage(inv({ reminded_at: '2026-12-01T15:00:00Z' }), DEFAULT_CADENCE), 0)
+
+// dueReminders needs the app's own daysOverdue; here it is computed the same way (whole days past due).
+const daysOverdue = today => i => Math.floor((new Date(today + 'T12:00:00') - new Date(i.due_date + 'T12:00:00')) / 86400000)
+
+const list = [
+  inv({ id: 'a' }),                                            // 12 days late, nothing sent -> stage 2 due
+  inv({ id: 'b', reminder_count: 2 }),                         // 12 days late, 2 sent -> nothing due
+  inv({ id: 'c', status: 'draft' }),                           // draft -> never
+  inv({ id: 'd', status: 'paid' }),                            // paid -> never
+  inv({ id: 'e', due_date: null }),                            // no due date -> never
+  inv({ id: 'f', payments: [{ amount: 100 }] }),               // nothing owed -> never
+  inv({ id: 'g', payments: [{ amount: 40 }] }),                // part paid, still owed -> due
+  inv({ id: 'h', due_date: '2026-12-20' }),                    // not late yet -> never
+]
+const got = dueReminders(list, DEFAULT_CADENCE, daysOverdue('2026-12-13')).map(r => [r.inv.id, r.stage, r.daysLate])
+eq('due list', got, [['a', 2, 12], ['g', 2, 12]])
+
+const oneStage = dueReminders([inv({ id: 'x' })], [30], daysOverdue('2026-12-13'))
+eq('custom cadence not reached', oneStage, [])
+
+if (bad.length) { bad.forEach(b => console.log('FAIL ' + b)); process.exit(1) }
+console.log('OK: reminder cadence rules behave (defaults, parsing, stages, due list, paid and part-paid invoices)')
+@@@ END
+@@@ NEW FILE: supabase/migrations/20261230_reminder_cadence.sql
+-- 2026-12-30: reminder cadence and per-invoice reminder count.
+-- The app works out which reminders are due when the dashboard loads: no job, no email alert.
+-- reminder_cadence = the day counts past the due date (default 3, 10 and 20).
+-- reminder_count = how many reminders have been sent on that invoice (shown as "Reminder 2 of 3").
+-- No new table and no new policy: the existing table grants and the "invoicing app only" policy cover new columns.
+-- Safe to run more than once. Run it in the Supabase SQL editor before using the new dashboard section.
+
+alter table public.invoice_settings add column if not exists reminder_cadence int[] default '{3,10,20}';
+alter table public.invoices add column if not exists reminder_count int default 0;
+
+notify pgrst, 'reload schema';
+@@@ END
+@@@ APPEND: docs/HISTORY.md
+
+- 2026-12-30: payment reminders worked out in the app (no job, no email alert). The dashboard shows a "Reminders due" section for sent, unpaid invoices that have reached a cadence day, each with Send reminder and Mark paid. Cadence defaults to 3, 10 and 20 days past due, editable in Tax settings (`reminder_cadence`). Sending records `reminded_at`, appends to `email_log` and sets `reminder_count`, so the invoice page reads "Reminder 2 of 3 · last sent 12 Dec". Mark paid records the remaining balance as a payment dated today (method Interac, editable on the invoice) instead of only flipping the status, so totals and exports agree. The rules live in `src/lib/reminderRules.js` with `scripts/check_reminders.mjs`; the database step is `supabase/migrations/20261230_reminder_cadence.sql`. Nothing is ever sent without a tap, and the app still works before that SQL is run (it falls back to the default cadence and skips `reminder_count`).
+@@@ END
