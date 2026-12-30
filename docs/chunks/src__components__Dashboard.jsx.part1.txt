@@ -1,4 +1,4 @@
-[src/components/Dashboard.jsx lines 1-542; generated piece: copy FIND text from here; the change file names src/components/Dashboard.jsx]
+[src/components/Dashboard.jsx lines 1-516; generated piece: copy FIND text from here; the change file names src/components/Dashboard.jsx]
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -9,6 +9,12 @@ import { dueForRepeat } from '../lib/recurring'
 import { BRANDS, BRAND_LIST, brandOf } from '../lib/brands'
 import { setBrandTheme } from '../lib/brandTheme'
 import { fetchClients, tallyPrompt } from '../lib/clients'
+import { sendInvoiceEmail } from '../lib/emailService'
+import { logEmailSend } from '../lib/emailLog'
+import { fetchIssuer } from '../lib/profiles'
+import { withPayment } from '../lib/payments'
+import { DEFAULT_CADENCE, dueReminders } from '../lib/reminderRules.js'
+import { fetchReminderCadence, recordReminder } from '../lib/reminders'
 
 // Totals for a list of invoices (paid = collected, everything else = outstanding)
 // Collected counts partial payments too; outstanding is what is still owed (drafts included, as before).
@@ -227,6 +233,51 @@ export default function Dashboard() {
   }
   useEffect(() => { setBrandTheme(brandView) }, [])
 
+  // Reminders: worked out here from the invoices already loaded, so no job and no extra query per invoice.
+  const [cadence, setCadence] = useState(DEFAULT_CADENCE)
+  const [remBusy, setRemBusy] = useState('')
+  const [remMsg, setRemMsg] = useState(null)
+  useEffect(() => { fetchReminderCadence().then(setCadence) }, [])
+  const reminders = useMemo(() => dueReminders(invoices, cadence, daysOverdue), [invoices, cadence])
+
+  async function sendReminder(inv, stage) {
+    if (!inv.client_email) {
+      setRemMsg({ ok: false, text: `${inv.invoice_number} has no client email. Open it and add one first.` })
+      return
+    }
+    setRemBusy(inv.id); setRemMsg(null)
+    try {
+      await sendInvoiceEmail(inv, { reminder: true, issuer: await fetchIssuer(inv.id) })
+      logEmailSend(inv)
+      const now = new Date().toISOString()
+      const emailLog = [...(inv.email_log || []), now]
+      const { error } = await recordReminder(inv.id, now, emailLog, stage)
+      if (error) throw new Error(error)
+      setInvoices(prev => prev.map(i => (i.id === inv.id ? { ...i, reminded_at: now, email_log: emailLog, reminder_count: stage } : i)))
+      setRemMsg({ ok: true, text: `Reminder sent to ${inv.client_email}.` })
+    } catch (e) {
+      const msg = e?.text || e?.message || (typeof e === 'string' ? e : 'Unknown error')
+      setRemMsg({ ok: false, text: 'Reminder failed: ' + msg })
+    }
+    setRemBusy('')
+  }
+
+  // Marks the invoice paid by recording the remaining balance as a payment dated today (Interac),
+  // so the totals, the payments list and the exports all agree. The method can be changed on the invoice.
+  async function markPaid(inv) {
+    const owed = balanceDue(inv)
+    setRemBusy(inv.id); setRemMsg(null)
+    const { payments, status } = withPayment(inv, { date: todayET(), amount: owed, method: 'Interac' })
+    const { error } = await supabase.from('invoices').update({ payments, status }).eq('id', inv.id)
+    if (error) {
+      setRemMsg({ ok: false, text: 'Could not mark it paid: ' + error.message })
+    } else {
+      setInvoices(prev => prev.map(i => (i.id === inv.id ? { ...i, payments, status } : i)))
+      setRemMsg({ ok: true, text: `${inv.invoice_number} marked paid: ${formatCAD(owed)} by Interac today. Change the method on the invoice if it was different.` })
+    }
+    setRemBusy('')
+  }
+
   const filtered = useMemo(() => {
     let result = brandInvoices
 
@@ -383,6 +434,41 @@ export default function Dashboard() {
           </button>
         )}
 
+        {reminders.length > 0 && (
+          <div className="card" style={{ padding: '10px 14px', marginBottom: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 4 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase' }}>
+                Reminders due ({reminders.length})
+              </div>
+              <Link to="/tax-settings" style={{ fontSize: 13 }}>Change timing</Link>
+            </div>
+            {reminders.map(({ inv, stage, daysLate }) => (
+              <div key={inv.id} style={{ borderTop: '1px solid var(--border)', padding: '8px 0' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                  <Link to={`/invoice/${inv.id}`} style={{ fontWeight: 600, color: 'var(--navy)', textDecoration: 'none' }}>
+                    {inv.client_company || inv.client_name}
+                  </Link>
+                  <span style={{ color: 'var(--danger)', fontWeight: 700 }}>{formatCAD(balanceDue(inv))}</span>
+                </div>
+                <div style={{ fontSize: 13, color: 'var(--muted)', margin: '2px 0 8px' }}>
+                  {inv.invoice_number} · {daysLate} day{daysLate === 1 ? '' : 's'} late · reminder {stage} of {cadence.length}
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button className="btn btn-primary" style={{ flex: 1 }} disabled={remBusy === inv.id} onClick={() => sendReminder(inv, stage)}>
+                    {remBusy === inv.id ? 'Working…' : 'Send reminder'}
+                  </button>
+                  <button className="btn btn-ghost" style={{ flex: 1 }} disabled={remBusy === inv.id} onClick={() => markPaid(inv)}>
+                    Mark paid
+                  </button>
+                </div>
+              </div>
+            ))}
+            {remMsg && (
+              <p style={{ margin: '8px 0 0', fontSize: 14, fontWeight: 600, color: remMsg.ok ? 'var(--success)' : 'var(--danger)' }}>{remMsg.text}</p>
+            )}
+          </div>
+        )}
+
         {clientPrompts.map(({ client, prompt }) => (
           <Link key={client.id} to={`/invoice/new?client=${client.id}`} className="alert alert-warning" style={{ display: 'block', textDecoration: 'none' }}>
             <strong>{client.name}: {prompt.minutes} unbilled phone minutes, {formatCAD(prompt.amount)}</strong> · {prompt.reason === 'threshold' ? 'tally reached' : 'month end'} · tap to make a draft invoice
@@ -429,115 +515,3 @@ export default function Dashboard() {
             </div>
           )}
         </div>
-
-
-        <div className="form-group" style={{ marginBottom: 8 }}>
-          <input
-            type="search"
-            className="form-control"
-            placeholder="Quick search — client name or invoice #…"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-        </div>
-
-        <div style={{ marginBottom: 14 }}>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-
-            <button
-              className={`btn btn-sm ${filtersOpen ? 'btn-navy' : 'btn-ghost'}`}
-              onClick={() => setFiltersOpen(p => !p)}
-              style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <line x1="4" y1="6" x2="20" y2="6"/>
-                <line x1="8" y1="12" x2="16" y2="12"/>
-                <line x1="11" y1="18" x2="13" y2="18"/>
-              </svg>
-              Filters
-              {activeFilterCount > 0 && (
-                <span style={{
-                  background: 'var(--blue)', color: 'white',
-                  borderRadius: '50%', width: 16, height: 16,
-                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 12, fontWeight: 700, lineHeight: 1, marginLeft: 2,
-                }}>
-                  {activeFilterCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              className="btn btn-sm btn-ghost"
-              onClick={() => exportToCSV(filtered)}
-              disabled={filtered.length === 0}
-              style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}
-              title={`Export ${filtered.length} invoice${filtered.length !== 1 ? 's' : ''} to CSV`}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                <polyline points="7 10 12 15 17 10"/>
-                <line x1="12" y1="15" x2="12" y2="3"/>
-              </svg>
-              Export CSV
-              <span style={{ color: 'var(--muted)', fontWeight: 400 }}>({filtered.length})</span>
-            </button>
-
-            {(activeFilterCount > 0 || search.trim()) && (
-              <button
-                className="btn btn-sm"
-                onClick={clearAllFilters}
-                style={{ background: 'var(--danger-bg)', color: 'var(--danger)', border: '1px solid #fca5a5' }}
-              >
-                Clear filters
-              </button>
-            )}
-          </div>
-
-          {filtersOpen && (
-            <div className="card" style={{ marginTop: 10, padding: 16 }}>
-
-              <div style={{ marginBottom: 16 }}>
-                <div className="filter-section-label">Status</div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {[
-                    { id: 'all',   label: 'All' },
-                    { id: 'draft', label: 'Draft' },
-                    { id: 'sent',  label: 'Sent' },
-                    { id: 'paid',  label: 'Paid' },
-                    { id: 'overdue', label: 'Overdue' },
-                  ].map(s => (
-                    <button
-                      key={s.id}
-                      className={`btn btn-sm ${statusFilter === s.id ? 'btn-navy' : 'btn-ghost'}`}
-                      onClick={() => setStatusFilter(s.id)}
-                    >
-                      {s.id !== 'all' && (
-                        <span className={`badge badge-${s.id}`} style={{ marginRight: 4, padding: '1px 6px', fontSize: 12 }}>
-                          {s.label}
-                        </span>
-                      )}
-                      {s.id === 'all' ? 'All statuses' : s.label}
-                      {s.id !== 'all' && (
-                        <span style={{ color: 'var(--muted)', fontWeight: 400, marginLeft: 2, fontSize: 13 }}>
-                          ({s.id === 'overdue' ? brandInvoices.filter(i => daysOverdue(i) > 0).length : brandInvoices.filter(i => (i.status || 'draft') === s.id).length})
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div style={{ marginBottom: 16 }}>
-                <div className="filter-section-label">Date Created (Eastern Time)</div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {DATE_PRESETS.map(p => (
-                    <button
-                      key={p.id}
-                      className={`btn btn-sm ${datePreset === p.id ? 'btn-navy' : 'btn-ghost'}`}
-                      onClick={() => setDatePreset(p.id)}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>

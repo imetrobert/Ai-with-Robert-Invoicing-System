@@ -5,11 +5,11 @@ then open ONLY that piece's link. Each piece is about 25 KB. To change code, cop
 text from the piece into a change file (FIND) for the REAL file named below, never docs/chunks/.
 Rebuilt automatically on every push (workflow "Chunks for free Claude").
 
-## src/components/Dashboard.jsx (34 KB, 742 lines)
+## src/components/Dashboard.jsx (38 KB, 827 lines)
 
-- part 1: lines 1-542 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__Dashboard.jsx.part1.txt
-  summarize, BrandBadge, startOfDay, endOfDay, toDateInputVal, getPresetRange, escapeCSV, exportToCSV, fetchSendLog, fetchInvoices, handleClientFilterInput, chooseBrandView, emailsUsed, inCycle, emailPct, clearAllFilters
-- part 2: lines 543-742 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__Dashboard.jsx.part2.txt
+- part 1: lines 1-516 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__Dashboard.jsx.part1.txt
+  summarize, BrandBadge, startOfDay, endOfDay, toDateInputVal, getPresetRange, escapeCSV, exportToCSV, fetchSendLog, fetchInvoices, handleClientFilterInput, chooseBrandView, sendReminder, markPaid, emailsUsed, inCycle, emailPct, clearAllFilters
+- part 2: lines 517-827 https://raw.githubusercontent.com/imetrobert/Ai-with-Robert-Invoicing-System/main/docs/chunks/src__components__Dashboard.jsx.part2.txt
   StatCard
 
 ## src/components/InvoiceForm.jsx (53 KB, 1079 lines)

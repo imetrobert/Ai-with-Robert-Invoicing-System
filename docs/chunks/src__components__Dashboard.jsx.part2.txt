@@ -1,4 +1,116 @@
-[src/components/Dashboard.jsx lines 543-742; generated piece: copy FIND text from here; the change file names src/components/Dashboard.jsx]
+[src/components/Dashboard.jsx lines 517-827; generated piece: copy FIND text from here; the change file names src/components/Dashboard.jsx]
+
+
+        <div className="form-group" style={{ marginBottom: 8 }}>
+          <input
+            type="search"
+            className="form-control"
+            placeholder="Quick search — client name or invoice #…"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
+        </div>
+
+        <div style={{ marginBottom: 14 }}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+
+            <button
+              className={`btn btn-sm ${filtersOpen ? 'btn-navy' : 'btn-ghost'}`}
+              onClick={() => setFiltersOpen(p => !p)}
+              style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <line x1="4" y1="6" x2="20" y2="6"/>
+                <line x1="8" y1="12" x2="16" y2="12"/>
+                <line x1="11" y1="18" x2="13" y2="18"/>
+              </svg>
+              Filters
+              {activeFilterCount > 0 && (
+                <span style={{
+                  background: 'var(--blue)', color: 'white',
+                  borderRadius: '50%', width: 16, height: 16,
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: 12, fontWeight: 700, lineHeight: 1, marginLeft: 2,
+                }}>
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              className="btn btn-sm btn-ghost"
+              onClick={() => exportToCSV(filtered)}
+              disabled={filtered.length === 0}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}
+              title={`Export ${filtered.length} invoice${filtered.length !== 1 ? 's' : ''} to CSV`}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              Export CSV
+              <span style={{ color: 'var(--muted)', fontWeight: 400 }}>({filtered.length})</span>
+            </button>
+
+            {(activeFilterCount > 0 || search.trim()) && (
+              <button
+                className="btn btn-sm"
+                onClick={clearAllFilters}
+                style={{ background: 'var(--danger-bg)', color: 'var(--danger)', border: '1px solid #fca5a5' }}
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+
+          {filtersOpen && (
+            <div className="card" style={{ marginTop: 10, padding: 16 }}>
+
+              <div style={{ marginBottom: 16 }}>
+                <div className="filter-section-label">Status</div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {[
+                    { id: 'all',   label: 'All' },
+                    { id: 'draft', label: 'Draft' },
+                    { id: 'sent',  label: 'Sent' },
+                    { id: 'paid',  label: 'Paid' },
+                    { id: 'overdue', label: 'Overdue' },
+                  ].map(s => (
+                    <button
+                      key={s.id}
+                      className={`btn btn-sm ${statusFilter === s.id ? 'btn-navy' : 'btn-ghost'}`}
+                      onClick={() => setStatusFilter(s.id)}
+                    >
+                      {s.id !== 'all' && (
+                        <span className={`badge badge-${s.id}`} style={{ marginRight: 4, padding: '1px 6px', fontSize: 12 }}>
+                          {s.label}
+                        </span>
+                      )}
+                      {s.id === 'all' ? 'All statuses' : s.label}
+                      {s.id !== 'all' && (
+                        <span style={{ color: 'var(--muted)', fontWeight: 400, marginLeft: 2, fontSize: 13 }}>
+                          ({s.id === 'overdue' ? brandInvoices.filter(i => daysOverdue(i) > 0).length : brandInvoices.filter(i => (i.status || 'draft') === s.id).length})
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 16 }}>
+                <div className="filter-section-label">Date Created (Eastern Time)</div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {DATE_PRESETS.map(p => (
+                    <button
+                      key={p.id}
+                      className={`btn btn-sm ${datePreset === p.id ? 'btn-navy' : 'btn-ghost'}`}
+                      onClick={() => setDatePreset(p.id)}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
 
                 {datePreset === 'custom' && (
                   <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -198,4 +310,3 @@ function StatCard({ label, value, accent, warn }) {
     </div>
   )
 }
-
