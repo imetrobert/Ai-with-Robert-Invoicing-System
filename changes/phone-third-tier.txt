@@ -1,0 +1,489 @@
+Change file: a third phone tier (first 15, second 15, then every 15 after).
+
+The app priced phone support in two steps: the first 15 minutes, then every block after it at one rate. Michael's agreed ladder
+is three: $15 for the first block, $15 for the second, then $20 for each block after the first 30, capped at 4 hours. A second
+rate row on his client record now carries the second block on its own, so the ladder bills exactly as agreed: 30 minutes $30,
+45 minutes $50, an hour $70, the 4-hour cap $310.
+
+What changes:
+- src/lib/phoneSupport.js: a second-block price (defaults to the old "every block after" price, so a client with two rates bills
+  exactly as before) and the amount and the written breakdown, which now names the second block when it differs.
+- src/lib/clients.js: the second-block rate key, read with the other two, and a logged call keeps it so its description still
+  reads right.
+- src/components/Clients.jsx: "Phone: second 15 minutes" in the rate form, and the logged call saves the second-block rate.
+- supabase/migrations/20261230150000_phone_second_block_rate.sql: one nullable column, phone_calls.second_rate. Run it in the
+  Supabase SQL editor before deploying; existing calls keep first_rate + next_rate and read exactly as they do today. schema.sql
+  is updated to match.
+- scripts/check_clients.mjs: the ladder at 15, 30, 45, 60, 240 and over the cap, the two-tier case unchanged, the catalog
+  default unchanged at $395 for 4 hours, and a logged three-tier call.
+
+Nothing changes for any other client, for the standard prices, or for any existing invoice. No invoice is created or sent.
+
+@@@ FILE: src/lib/phoneSupport.js
+@@@ FIND
+// Phone support: $20 for the first 15 minutes, then $25 for each further 15 minutes started,
+// capped at 4 hours ($395). To change the price, change the numbers here and in the wording below.
+export const PHONE_FIRST = 20
+export const PHONE_NEXT = 25
+export const PHONE_CAP_MINUTES = 240
+
+// rates = { first, next } replaces the regular prices (a client's own rates).
+export function phoneAmount(minutes, rates = {}) {
+  const { first = PHONE_FIRST, next = PHONE_NEXT } = rates
+  const m = Math.min(minutes, PHONE_CAP_MINUTES)
+  if (!(m > 0)) return 0
+  return Math.round((first + next * Math.max(0, Math.ceil((m - 15) / 15))) * 100) / 100
+}
+
+// The breakdown printed as the line's description.
+export function phoneDescription(minutes, lang = 'en', rates = {}) {
+  if (!(minutes > 0)) return ''
+  const { first = PHONE_FIRST, next = PHONE_NEXT } = rates
+  const fr = lang === 'fr'
+  const num = n => Number.isInteger(n) ? String(n) : fr ? n.toFixed(2).replace('.', ',') : n.toFixed(2)
+  const capped = minutes > PHONE_CAP_MINUTES
+  const extra = Math.max(0, Math.min(minutes, PHONE_CAP_MINUTES) - 15)
+  const total = phoneAmount(minutes, rates)
+  const extraCost = Math.round((total - first) * 100) / 100
+  let text = fr
+    ? `${minutes} minute${minutes > 1 ? 's' : ''} : les 15 premières à ${num(first)} $`
+    : `${minutes} minute${minutes > 1 ? 's' : ''}: first 15 at $${num(first)}`
+  if (extra === 15) text += fr ? `, puis 15 de plus à ${num(next)} $` : `, then 15 more at $${num(next)}`
+  else if (extra > 0) text += fr
+    ? `, puis ${extra} de plus à ${num(next)} $ par tranche de 15 minutes entamée (${num(extraCost)} $)`
+    : `, then ${extra} more at $${num(next)} per 15 minutes started ($${num(extraCost)})`
+  if (capped) text += fr ? ` ; plafonné à 4 heures (${num(total)} $)` : `; capped at 4 hours ($${num(total)})`
+  return text
+}
+@@@ REPLACE
+// Phone support: $20 for the first 15 minutes, then $25 for each further 15 minutes started,
+// capped at 4 hours ($395). To change the price, change the numbers here and in the wording below.
+export const PHONE_FIRST = 20
+export const PHONE_SECOND = 25   // the second block on its own, so a client can have $15, $15, then $20
+export const PHONE_NEXT = 25
+export const PHONE_CAP_MINUTES = 240
+
+// rates = { first, second, next } replaces the regular prices (a client's own rates). `second` defaults to
+// `next`, which is exactly the old two-tier behaviour: the second block costs what every later block costs.
+export function phoneAmount(minutes, rates = {}) {
+  const { first = PHONE_FIRST, next = PHONE_NEXT } = rates
+  const second = rates.second === undefined || rates.second === null ? next : rates.second
+  const m = Math.min(minutes, PHONE_CAP_MINUTES)
+  if (!(m > 0)) return 0
+  const blocks = Math.ceil(m / 15)
+  const amount = first + (blocks >= 2 ? second : 0) + Math.max(0, blocks - 2) * next
+  return Math.round(amount * 100) / 100
+}
+
+// The breakdown printed as the line's description.
+export function phoneDescription(minutes, lang = 'en', rates = {}) {
+  if (!(minutes > 0)) return ''
+  const { first = PHONE_FIRST, next = PHONE_NEXT } = rates
+  const second = rates.second === undefined || rates.second === null ? next : rates.second
+  const fr = lang === 'fr'
+  const num = n => Number.isInteger(n) ? String(n) : fr ? n.toFixed(2).replace('.', ',') : n.toFixed(2)
+  const capped = minutes > PHONE_CAP_MINUTES
+  const cappedMinutes = Math.min(minutes, PHONE_CAP_MINUTES)
+  const blocks = Math.ceil(cappedMinutes / 15)
+  const total = phoneAmount(minutes, rates)
+  let text = fr
+    ? `${minutes} minute${minutes > 1 ? 's' : ''} : les 15 premières à ${num(first)} $`
+    : `${minutes} minute${minutes > 1 ? 's' : ''}: first 15 at $${num(first)}`
+  if (second !== next) {
+    // Three tiers: the second block has its own price, then every block after it costs `next`.
+    if (blocks >= 2) text += fr ? `, les 15 suivantes à ${num(second)} $` : `, second 15 at $${num(second)}`
+    if (blocks > 2) text += fr
+      ? `, puis ${num(next)} $ par tranche de 15 minutes entamée (${num(total)} $)`
+      : `, then $${num(next)} per 15 minutes started ($${num(total)})`
+  } else {
+    const extra = Math.max(0, cappedMinutes - 15)
+    const extraCost = Math.round((total - first) * 100) / 100
+    if (extra === 15) text += fr ? `, puis 15 de plus à ${num(next)} $` : `, then 15 more at $${num(next)}`
+    else if (extra > 0) text += fr
+      ? `, puis ${extra} de plus à ${num(next)} $ par tranche de 15 minutes entamée (${num(extraCost)} $)`
+      : `, then ${extra} more at $${num(next)} per 15 minutes started ($${num(extraCost)})`
+  }
+  if (capped) text += fr ? ` ; plafonné à 4 heures (${num(total)} $)` : `; capped at 4 hours ($${num(total)})`
+  return text
+}
+@@@ END
+
+@@@ FILE: src/lib/clients.js
+@@@ FIND
+// Per-client pricing (tables clients, client_rates, phone_calls; access: invoicing app only).
+// Client names, emails and prices live only in the database. Tested by scripts/check_clients.mjs.
+import { supabase } from './supabase'
+import { SERVICES, BUSINESS_SERVICES } from './services.js'
+import { phoneAmount, phoneDescription, PHONE_FIRST, PHONE_NEXT } from './phoneSupport.js'
+import { lineAmount, savingsOf } from './savings.js'
+import { todayET } from './invoiceUtils'
+
+export const PHONE_FIRST_KEY = 'phone-first-block'
+export const PHONE_NEXT_KEY = 'phone-next-block'
+
+// A client rate for a Custom Service line is keyed by the name typed on the line, so one client can hold
+// a rate for each named custom service ("AI Tutoring Session") while a catalog service keeps its own id.
+export const customKey = name => 'custom:' + String(name || '').trim().toLowerCase()
+export const isCustomKey = key => String(key || '').startsWith('custom:')
+@@@ REPLACE
+// Per-client pricing (tables clients, client_rates, phone_calls; access: invoicing app only).
+// Client names, emails and prices live only in the database. Tested by scripts/check_clients.mjs.
+import { supabase } from './supabase'
+import { SERVICES, BUSINESS_SERVICES } from './services.js'
+import { phoneAmount, phoneDescription, PHONE_FIRST, PHONE_SECOND, PHONE_NEXT } from './phoneSupport.js'
+import { lineAmount, savingsOf } from './savings.js'
+import { todayET } from './invoiceUtils'
+
+export const PHONE_FIRST_KEY = 'phone-first-block'
+export const PHONE_SECOND_KEY = 'phone-second-block'
+export const PHONE_NEXT_KEY = 'phone-next-block'
+
+// A client rate for a Custom Service line is keyed by the name typed on the line, so one client can hold
+// a rate for each named custom service ("AI Tutoring Session") while a catalog service keeps its own id.
+export const customKey = name => 'custom:' + String(name || '').trim().toLowerCase()
+export const isCustomKey = key => String(key || '').startsWith('custom:')
+@@@ END
+@@@ FIND
+  if (hasAllowance(row) && allowanceLeft(client, row, invoices) <= 0) return null
+  return row
+}
+
+export function catalogRate(serviceKey) {
+  if (serviceKey === PHONE_FIRST_KEY) return PHONE_FIRST
+  if (serviceKey === PHONE_NEXT_KEY) return PHONE_NEXT
+  if (serviceKey === 'custom') return undefined
+  return [...SERVICES, ...BUSINESS_SERVICES].find(s => s.id === serviceKey)?.rate
+}
+
+export function clientRateFor(client, serviceKey, invoices = [], today = todayET()) {
+@@@ REPLACE
+  if (hasAllowance(row) && allowanceLeft(client, row, invoices) <= 0) return null
+  return row
+}
+
+export function catalogRate(serviceKey) {
+  if (serviceKey === PHONE_FIRST_KEY) return PHONE_FIRST
+  if (serviceKey === PHONE_SECOND_KEY) return PHONE_SECOND
+  if (serviceKey === PHONE_NEXT_KEY) return PHONE_NEXT
+  if (serviceKey === 'custom') return undefined
+  return [...SERVICES, ...BUSINESS_SERVICES].find(s => s.id === serviceKey)?.rate
+}
+
+export function clientRateFor(client, serviceKey, invoices = [], today = todayET()) {
+@@@ END
+@@@ FIND
+}
+
+// { first, next } for phoneAmount(); a missing value means the regular price.
+export function phoneRatesFor(client, invoices = [], today = todayET()) {
+  const rates = {}
+  const first = rateRow(client, PHONE_FIRST_KEY, invoices, today)
+  const next = rateRow(client, PHONE_NEXT_KEY, invoices, today)
+  if (first) rates.first = Number(first.client_rate)
+  if (next) rates.next = Number(next.client_rate)
+  return rates
+}
+
+// The regular phone price to compare with for this client.
+export function standardPhoneRates(client) {
+  const std = key => (client?.rates || []).find(r => r.service_key === key)?.standard_rate
+  return { first: Number(std(PHONE_FIRST_KEY) ?? PHONE_FIRST), next: Number(std(PHONE_NEXT_KEY) ?? PHONE_NEXT) }
+}
+
+export function stripPricing(line) {
+  const { standard_amount, standard_rate, auto_rate, phone_rates, ...rest } = line
+  return rest
+}
+@@@ REPLACE
+}
+
+// { first, next } for phoneAmount(); a missing value means the regular price.
+export function phoneRatesFor(client, invoices = [], today = todayET()) {
+  const rates = {}
+  const first = rateRow(client, PHONE_FIRST_KEY, invoices, today)
+  const second = rateRow(client, PHONE_SECOND_KEY, invoices, today)
+  const next = rateRow(client, PHONE_NEXT_KEY, invoices, today)
+  if (first) rates.first = Number(first.client_rate)
+  if (second) rates.second = Number(second.client_rate)
+  if (next) rates.next = Number(next.client_rate)
+  return rates
+}
+
+// The regular phone price to compare with for this client.
+export function standardPhoneRates(client) {
+  const std = key => (client?.rates || []).find(r => r.service_key === key)?.standard_rate
+  return {
+    first: Number(std(PHONE_FIRST_KEY) ?? PHONE_FIRST),
+    second: Number(std(PHONE_SECOND_KEY) ?? PHONE_SECOND),
+    next: Number(std(PHONE_NEXT_KEY) ?? PHONE_NEXT),
+  }
+}
+
+export function stripPricing(line) {
+  const { standard_amount, standard_rate, auto_rate, phone_rates, ...rest } = line
+  return rest
+}
+@@@ END
+@@@ FIND
+
+// A phone line for a number of minutes, at the client's rates when there are any.
+export function pricePhoneLine(line, minutes, client, invoices, lang, today = todayET()) {
+  const rates = client ? phoneRatesFor(client, invoices, today) : {}
+  const amount = phoneAmount(minutes, rates)
+  const out = { ...stripPricing(line), quantity: 1, rate: amount, description: phoneDescription(minutes, lang, rates) }
+  if (rates.first === undefined && rates.next === undefined) return out
+  return { ...out, auto_rate: amount, phone_rates: rates, standard_amount: phoneAmount(minutes, standardPhoneRates(client)) }
+}
+
+// Price an existing line again (the client on the invoice changed, or lines were copied or pre-filled).
+// A rate typed by hand is left alone, and so is a call taken from the call log.
+export function priceLine(line, client, invoices, lang, today = todayET()) {
+@@@ REPLACE
+
+// A phone line for a number of minutes, at the client's rates when there are any.
+export function pricePhoneLine(line, minutes, client, invoices, lang, today = todayET()) {
+  const rates = client ? phoneRatesFor(client, invoices, today) : {}
+  const amount = phoneAmount(minutes, rates)
+  const out = { ...stripPricing(line), quantity: 1, rate: amount, description: phoneDescription(minutes, lang, rates) }
+  if (rates.first === undefined && rates.second === undefined && rates.next === undefined) return out
+  return { ...out, auto_rate: amount, phone_rates: rates, standard_amount: phoneAmount(minutes, standardPhoneRates(client)) }
+}
+
+// Price an existing line again (the client on the invoice changed, or lines were copied or pre-filled).
+// A rate typed by hand is left alone, and so is a call taken from the call log.
+export function priceLine(line, client, invoices, lang, today = todayET()) {
+@@@ END
+@@@ FIND
+  }
+  return null
+}
+
+// One invoice line for one logged call, at the price frozen when it was logged.
+export function callLine(call, client, lang) {
+  const rates = { first: Number(call.first_rate), next: Number(call.next_rate) }
+  const std = standardPhoneRates(client)
+  const line = {
+    service_id: 'phone-support', phone_call_id: call.id, call_date: call.call_date,
+    service_name: callName(call.call_date, lang),
+    description: phoneDescription(call.minutes, lang, rates),
+    quantity: 1, people: 1, rate: Number(call.amount), phone_rates: rates,
+  }
+  if (rates.first !== std.first || rates.next !== std.next) line.standard_amount = phoneAmount(call.minutes, std)
+  return line
+}
+
+export const callName = (date, lang) => `${lang === 'fr' ? 'Soutien téléphonique' : 'Phone support'} · ${date}`
+@@@ REPLACE
+  }
+  return null
+}
+
+// One invoice line for one logged call, at the price frozen when it was logged.
+export function callLine(call, client, lang) {
+  const rates = {
+    first: Number(call.first_rate),
+    next: Number(call.next_rate),
+    ...(call.second_rate === undefined || call.second_rate === null ? {} : { second: Number(call.second_rate) }),
+  }
+  const std = standardPhoneRates(client)
+  const line = {
+    service_id: 'phone-support', phone_call_id: call.id, call_date: call.call_date,
+    service_name: callName(call.call_date, lang),
+    description: phoneDescription(call.minutes, lang, rates),
+    quantity: 1, people: 1, rate: Number(call.amount), phone_rates: rates,
+  }
+  if (rates.first !== std.first || rates.next !== std.next || (rates.second !== undefined && rates.second !== std.second)) line.standard_amount = phoneAmount(call.minutes, std)
+  return line
+}
+
+export const callName = (date, lang) => `${lang === 'fr' ? 'Soutien téléphonique' : 'Phone support'} · ${date}`
+@@@ END
+
+@@@ FILE: src/components/Clients.jsx
+@@@ FIND
+import Navbar from './Navbar'
+import { SERVICES, BUSINESS_SERVICES } from '../lib/services'
+import { phoneAmount } from '../lib/phoneSupport'
+import { formatCAD, todayET } from '../lib/invoiceUtils'
+import {
+  fetchClients, catalogRate, phoneRatesFor, hasAllowance, allowanceLeft, isExpired, unbilledTally,
+  tallyPrompt, clientSavingsToDate, customKey, isCustomKey, customName, PHONE_FIRST_KEY, PHONE_NEXT_KEY,
+} from '../lib/clients'
+
+const SERVICE_OPTIONS = [
+  { id: PHONE_FIRST_KEY, label: 'Phone: first 15 minutes' },
+  { id: PHONE_NEXT_KEY, label: 'Phone: each further 15 minutes' },
+  { id: 'custom', label: 'Custom Service (by its name on the invoice)' },
+  ...[...SERVICES, ...BUSINESS_SERVICES].filter(s => s.id !== 'custom').map(s => ({ id: s.id, label: s.name })),
+]
+// A custom service is stored by its name, so the row reads as the name Rob types on the invoice.
+const serviceLabel = key => isCustomKey(key) ? customName(key) : (SERVICE_OPTIONS.find(o => o.id === key)?.label || key)
+@@@ REPLACE
+import Navbar from './Navbar'
+import { SERVICES, BUSINESS_SERVICES } from '../lib/services'
+import { phoneAmount } from '../lib/phoneSupport'
+import { formatCAD, todayET } from '../lib/invoiceUtils'
+import {
+  fetchClients, catalogRate, phoneRatesFor, hasAllowance, allowanceLeft, isExpired, unbilledTally,
+  tallyPrompt, clientSavingsToDate, customKey, isCustomKey, customName, PHONE_FIRST_KEY, PHONE_SECOND_KEY, PHONE_NEXT_KEY,
+} from '../lib/clients'
+
+const SERVICE_OPTIONS = [
+  { id: PHONE_FIRST_KEY, label: 'Phone: first 15 minutes' },
+  { id: PHONE_SECOND_KEY, label: 'Phone: second 15 minutes' },
+  { id: PHONE_NEXT_KEY, label: 'Phone: each further 15 minutes' },
+  { id: 'custom', label: 'Custom Service (by its name on the invoice)' },
+  ...[...SERVICES, ...BUSINESS_SERVICES].filter(s => s.id !== 'custom').map(s => ({ id: s.id, label: s.name })),
+]
+// A custom service is stored by its name, so the row reads as the name Rob types on the invoice.
+const serviceLabel = key => isCustomKey(key) ? customName(key) : (SERVICE_OPTIONS.find(o => o.id === key)?.label || key)
+@@@ END
+@@@ FIND
+      return done(error, 'Rate saved.')
+    }
+    const minutes = parseInt(row.minutes, 10)
+    if (!(minutes > 0) || !row.call_date) return fail('Enter the date and the minutes.')
+    const rates = phoneRatesFor(client, book.invoices, row.call_date)
+    const first_rate = rates.first ?? catalogRate(PHONE_FIRST_KEY), next_rate = rates.next ?? catalogRate(PHONE_NEXT_KEY)
+    const { error } = await supabase.from('phone_calls').insert([{
+      client_id: client.id, call_date: row.call_date, minutes, first_rate, next_rate,
+      amount: phoneAmount(minutes, rates), note: (row.note || '').trim() || null,
+    }])
+    const tally = unbilledTally(client)
+    return done(error, `Call logged: ${formatCAD(phoneAmount(minutes, rates))}. Not yet billed for ${client.name}: ${tally.minutes + minutes} min, ${formatCAD(tally.amount + phoneAmount(minutes, rates))}.`)
+  }
+
+@@@ REPLACE
+      return done(error, 'Rate saved.')
+    }
+    const minutes = parseInt(row.minutes, 10)
+    if (!(minutes > 0) || !row.call_date) return fail('Enter the date and the minutes.')
+    const rates = phoneRatesFor(client, book.invoices, row.call_date)
+    const first_rate = rates.first ?? catalogRate(PHONE_FIRST_KEY), next_rate = rates.next ?? catalogRate(PHONE_NEXT_KEY)
+    const second_rate = rates.second ?? null
+    const { error } = await supabase.from('phone_calls').insert([{
+      client_id: client.id, call_date: row.call_date, minutes, first_rate, next_rate, second_rate,
+      amount: phoneAmount(minutes, rates), note: (row.note || '').trim() || null,
+    }])
+    const tally = unbilledTally(client)
+    return done(error, `Call logged: ${formatCAD(phoneAmount(minutes, rates))}. Not yet billed for ${client.name}: ${tally.minutes + minutes} min, ${formatCAD(tally.amount + phoneAmount(minutes, rates))}.`)
+  }
+
+@@@ END
+
+@@@ FILE: scripts/check_clients.mjs
+@@@ FIND
+const src = readFileSync(new URL('../src/lib/clients.js', import.meta.url), 'utf8')
+  .replace(/^import .*$/gm, '')
+  .replace(/^export /gm, '')
+const deps = { SERVICES, BUSINESS_SERVICES, ...phone, lineAmount: savings.lineAmount, savingsOf: savings.savingsOf, todayET: () => '2030-03-10', supabase: null }
+const c = new Function(...Object.keys(deps), src + '\nreturn { findClient, clientRateFor, phoneRatesFor, priceLine, pricePhoneLine, withStandard, clientSavingsToDate, tallyPrompt, callLine, allowanceUsed, customKey, isCustomKey, customName, lineKey }')(...Object.values(deps))
+const bad = []
+const eq = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
+
+const rate = (service_key, standard_rate, client_rate, more = {}) => ({ service_key, standard_rate, client_rate, allowance_quantity: null, package_started_on: null, ends_on: null, active: true, ...more })
+const client = (rates = [], more = {}) => ({ id: 'c1', email: 'main@example.com', alt_emails: ['other@example.com'], rates, calls: [], ...more })
+const hour = 'online-session', std = c.clientRateFor(client(), hour)
+const today = '2030-03-10'
+@@@ REPLACE
+const src = readFileSync(new URL('../src/lib/clients.js', import.meta.url), 'utf8')
+  .replace(/^import .*$/gm, '')
+  .replace(/^export /gm, '')
+const deps = { SERVICES, BUSINESS_SERVICES, ...phone, lineAmount: savings.lineAmount, savingsOf: savings.savingsOf, todayET: () => '2030-03-10', supabase: null }
+const c = new Function(...Object.keys(deps), src + '\nreturn { findClient, clientRateFor, phoneRatesFor, priceLine, pricePhoneLine, withStandard, clientSavingsToDate, tallyPrompt, callLine, allowanceUsed, customKey, isCustomKey, customName, lineKey }')(...Object.values(deps))
+const bad = []
+const chk = (name, ok) => { if (!ok) bad.push(name) }
+const eq = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
+
+const rate = (service_key, standard_rate, client_rate, more = {}) => ({ service_key, standard_rate, client_rate, allowance_quantity: null, package_started_on: null, ends_on: null, active: true, ...more })
+const client = (rates = [], more = {}) => ({ id: 'c1', email: 'main@example.com', alt_emails: ['other@example.com'], rates, calls: [], ...more })
+const hour = 'online-session', std = c.clientRateFor(client(), hour)
+const today = '2030-03-10'
+@@@ END
+@@@ FIND
+eq('custom line typed by hand is kept', c.priceLine(custom(200), client([tutRow]), [], 'en', today).rate, 200)
+eq('custom line, another name', c.priceLine(custom(175, 'Website setup'), client([tutRow]), [], 'en', today).rate, 175)
+eq('custom line, rate off', c.priceLine(custom(175), client([rate(tut, 175, 150, { active: false })]), [], 'en', today).rate, 175)
+eq('custom line keeps its savings note', c.priceLine(custom(175), client([tutRow]), [], 'en', today).standard_amount, 437.5)
+eq('custom line, no client', c.priceLine(custom(175), null, [], 'en', today).rate, 175)
+
+if (bad.length) { console.log('PROBLEMS:\n - ' + bad.join('\n - ')); process.exit(1) }
+console.log('OK: client rates, phone tally and savings behave as expected')
+@@@ REPLACE
+eq('custom line typed by hand is kept', c.priceLine(custom(200), client([tutRow]), [], 'en', today).rate, 200)
+eq('custom line, another name', c.priceLine(custom(175, 'Website setup'), client([tutRow]), [], 'en', today).rate, 175)
+eq('custom line, rate off', c.priceLine(custom(175), client([rate(tut, 175, 150, { active: false })]), [], 'en', today).rate, 175)
+eq('custom line keeps its savings note', c.priceLine(custom(175), client([tutRow]), [], 'en', today).standard_amount, 437.5)
+eq('custom line, no client', c.priceLine(custom(175), null, [], 'en', today).rate, 175)
+
+// A third phone tier: first block, second block, then every block after that.
+const ladder = { first: 15, second: 15, next: 20 }
+eq('three tiers 15 min', phone.phoneAmount(15, ladder), 15)
+eq('three tiers 30 min', phone.phoneAmount(30, ladder), 30)
+eq('three tiers 45 min', phone.phoneAmount(45, ladder), 50)
+eq('three tiers 60 min', phone.phoneAmount(60, ladder), 70)
+eq('three tiers 4 h cap', phone.phoneAmount(240, ladder), 310)
+eq('three tiers over the cap', phone.phoneAmount(300, ladder), 310)
+chk('second block named', phone.phoneDescription(30, 'en', ladder).includes('second 15 at $15'))
+chk('third block named', phone.phoneDescription(45, 'en', ladder).includes('$20 per 15 minutes started'))
+eq('two tiers unchanged at an hour', phone.phoneAmount(60, { first: 15, next: 15 }), 60)
+eq('catalog default unchanged', phone.phoneAmount(240), 395)
+const secondRow = rate('phone-second-block', 25, 15)
+eq('second block rate read', c.phoneRatesFor(client([rate('phone-first-block', 20, 15), secondRow, rate('phone-next-block', 25, 20)]), [], today), { first: 15, second: 15, next: 20 })
+const logged3 = c.callLine({ id: 'k3', call_date: today, minutes: 60, amount: 70, first_rate: 15, second_rate: 15, next_rate: 20 }, client([rate('phone-first-block', 20, 15), secondRow, rate('phone-next-block', 25, 20)]), 'en')
+eq('logged three-tier call amount', logged3.rate, 70)
+chk('logged three-tier call describes the second block', logged3.description.includes('second 15 at $15'))
+eq('logged three-tier call shows the standard', logged3.standard_amount, 95)
+
+if (bad.length) { console.log('PROBLEMS:\n - ' + bad.join('\n - ')); process.exit(1) }
+console.log('OK: client rates, phone tally and savings behave as expected')
+@@@ END
+
+@@@ FILE: supabase/schema.sql
+@@@ FIND
+create table if not exists public.phone_calls (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients(id) on delete cascade,
+  call_date date not null,
+  minutes integer not null check (minutes > 0),
+  first_rate numeric(10,2) not null,
+  next_rate numeric(10,2) not null,
+  amount numeric(10,2) not null,
+  invoice_id uuid references public.invoices(id) on delete set null,
+  note text,
+  created_at timestamptz not null default now()
+);
+@@@ REPLACE
+create table if not exists public.phone_calls (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients(id) on delete cascade,
+  call_date date not null,
+  minutes integer not null check (minutes > 0),
+  first_rate numeric(10,2) not null,
+  second_rate numeric(10,2),          -- the second block on its own; null on calls logged before 2026-12-30
+  next_rate numeric(10,2) not null,
+  amount numeric(10,2) not null,
+  invoice_id uuid references public.invoices(id) on delete set null,
+  note text,
+  created_at timestamptz not null default now()
+);
+@@@ END
+
+@@@ NEW FILE: supabase/migrations/20261230150000_phone_second_block_rate.sql
+-- Phone support gets a third tier: a rate for the second 15-minute block on its own.
+--
+-- Michael's agreed ladder is $15 for the first block, $15 for the second, then $20 for each block after that,
+-- which two rates cannot express. The column is nullable: an old call keeps first_rate + next_rate and reads
+-- exactly as it did, and a call logged after this change also records what the second block cost.
+--
+-- Run in the Supabase SQL editor before deploying. Table grants already cover new columns.
+
+alter table public.phone_calls
+  add column if not exists second_rate numeric(10,2);
+
+@@@ END
+
+@@@ APPEND: docs/HISTORY.md
+
+- 2026-12-30: phone support gains a third tier: the second 15-minute block can have its own client rate, so a ladder like $15, $15, then $20 bills exactly as agreed (30 min $30, an hour $70, the 4-hour cap $310). The second-block price defaults to the old every-block-after price, so every existing client bills as before. New nullable column phone_calls.second_rate (migration 20261230150000, run before deploying) keeps a logged call's breakdown right. Tests: scripts/check_clients.mjs.
+@@@ END
