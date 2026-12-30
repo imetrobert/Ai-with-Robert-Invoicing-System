@@ -29,10 +29,11 @@ export function buildInvoiceEmail(invoice, opts = {}) {
 
   const brand = brandOf(invoice)
   const who = issuerView(opts.issuer || invoice.issuer || LEGACY_ISSUER, brand, lang, CONTACT.email)
-  const attn = escapeHtml(invoice.client_company ? `${invoice.client_name} (${invoice.client_company})` : invoice.client_name)
+  const attn = escapeHtml(invoice.client_name)
+  const companyLine = invoice.client_company ? `${escapeHtml(invoice.client_company)}<br>` : ''
   const publicUrl = `https://invoices.aiwithrobert.com/#/invoice/public/${invoice.view_token}`
 
-  const greeting = `${L('dear')} <strong>${attn}</strong>,<br><br>
+  const greeting = `${L('dear')} <strong>${attn}</strong>,<br>${companyLine}<br>
 ${L('trust', { brand: escapeHtml(who.name) })}<br>
 ${reminder
     ? `${L('reminderIntro')} <strong>${formatDate(invoice.service_date, lang)}</strong>, ${invoice.due_date ? `${L('reminderDue')} <strong>${formatDate(invoice.due_date, lang)}</strong>.` : L('reminderUnpaid')}<br>${L('reminderIgnore')}`
@@ -40,10 +41,10 @@ ${reminder
 
   const statusBanner = isPaid
     ? `<div style="margin:24px 0;padding:18px 24px;background:#dcfce7;border:2px solid #16a34a;border-radius:10px;text-align:center;">
-        <span style="font-size:22px;font-weight:800;color:#16a34a;letter-spacing:1px;">✅ ${L('paymentReceived')}</span>
+        <span style="font-size:22px;font-weight:800;color:#16a34a;letter-spacing:1px;">${L('paymentReceived')}</span>
        </div>`
     : `<div style="margin:24px 0;padding:18px 24px;background:#fef9c3;border:2px solid #ca8a04;border-radius:10px;text-align:center;">
-        <span style="font-size:22px;font-weight:800;color:#ca8a04;letter-spacing:1px;">⏳ ${L(reminder && invoice.due_date && invoice.due_date < new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }) ? 'amountOverdue' : 'amountPending')} ${money(owing)}</span>
+        <span style="font-size:22px;font-weight:800;color:#ca8a04;letter-spacing:1px;">${L(reminder && invoice.due_date && invoice.due_date < new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }) ? 'amountOverdue' : 'amountPending')} ${money(owing)}</span>
        </div>`
 
   const itemRows = services.map(svc => {
