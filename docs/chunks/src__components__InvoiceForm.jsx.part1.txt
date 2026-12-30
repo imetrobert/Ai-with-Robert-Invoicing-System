@@ -1,4 +1,4 @@
-[src/components/InvoiceForm.jsx lines 1-529; generated piece: copy FIND text from here; the change file names src/components/InvoiceForm.jsx]
+[src/components/InvoiceForm.jsx lines 1-517; generated piece: copy FIND text from here; the change file names src/components/InvoiceForm.jsx]
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -28,12 +28,14 @@ const EMPTY_LINE = (brand = DEFAULT_BRAND) => ({
 })
 
 const BRAND_KEY = 'invoiceBrand'
+// Only these are remembered and reused. Hub is used only when picked for the invoice itself.
+const REMEMBERED_BRANDS = ['seniors', 'business']
 function initialBrand(searchParams) {
   const q = searchParams.get('brand')
   if (BRANDS[q]) return q
   try {
     const saved = localStorage.getItem(BRAND_KEY)
-    if (BRANDS[saved]) return saved
+    if (REMEMBERED_BRANDS.includes(saved)) return saved
   } catch (_) { /* storage unavailable */ }
   return DEFAULT_BRAND
 }
@@ -217,7 +219,7 @@ export default function InvoiceForm() {
     if (isEditing || !book || brandTouched.current) return
     if (['brand', 'from', 'client', 'lead_name', 'lead_email', 'quote'].some(k => searchParams.get(k))) return
     const def = pickProfile(book.profiles)
-    if (def) changeBrand(def.brand, false)
+    if (def && REMEMBERED_BRANDS.includes(def.brand)) changeBrand(def.brand, false)
   }, [book])
 
   // The hub exists only as a profile: a remembered or typed "hub" falls back when none is active.
@@ -283,7 +285,7 @@ export default function InvoiceForm() {
   function changeBrand(next, remember = true) {
     if (isEditing || next === brand) return
     setBrand(next)
-    if (remember) { try { localStorage.setItem(BRAND_KEY, next) } catch (_) { /* storage unavailable */ } }
+    if (remember && REMEMBERED_BRANDS.includes(next)) { try { localStorage.setItem(BRAND_KEY, next) } catch (_) { /* storage unavailable */ } }
     // Nothing entered yet -> start the new brand with a clean first line.
     if (lineItems.every(l => !l.service_name)) setLineItems([EMPTY_LINE(next)])
     else if (next !== 'seniors') {
@@ -355,8 +357,10 @@ export default function InvoiceForm() {
     supabase.from('invoices').select('*').ilike('client_email', who.email).order('created_at', { ascending: false }).limit(1).then(({ data }) => {
       const last = data?.[0]
       const lang = last?.language === 'fr' ? 'fr' : 'en'
+      // A client's earlier Hub invoice does not make this new one a Hub invoice.
+      const lastBrand = last && REMEMBERED_BRANDS.includes(brandOf(last).id) ? brandOf(last).id : brand
       if (last) {
-        changeBrand(brandOf(last).id, false)
+        changeBrand(lastBrand, false)
         setAddressLine1(last.address_line1 || '')
         setAddressLine2(last.address_line2 || '')
         setAddressCity(last.address_city || '')
@@ -368,7 +372,7 @@ export default function InvoiceForm() {
       setClientCompany(who.company || '')
       setClientEmail(who.email)
       const calls = unbilledTally(who).calls
-      if (calls.length) setLineItems(calls.map(c => ({ ...EMPTY_LINE(last ? brandOf(last).id : brand), ...callLine(c, who, lang) })))
+      if (calls.length) setLineItems(calls.map(c => ({ ...EMPTY_LINE(lastBrand), ...callLine(c, who, lang) })))
     })
   }, [clientBook, book])
 
@@ -505,22 +509,6 @@ export default function InvoiceForm() {
     const c = matches[0]
     if (!isEditing && c.language) chooseLanguage(c.language === 'fr' ? 'fr' : 'en')
     if (brand !== 'seniors' && c.client_company) setClientCompany(c.client_company)
-    if (c.client_email)   setClientEmail(c.client_email)
-    if (c.address_line1)  setAddressLine1(c.address_line1)
-    setAddressLine2(c.address_line2 || '')
-    if (c.address_city)   setAddressCity(c.address_city)
-    if (c.address_postal) setAddressPostal(c.address_postal)
-    if (c.province)       setProvince(c.province)
-  }
-
-  // Business: picking a company fills the contact from that company's latest invoice.
-  function handleCompanySelect(company) {
-    setClientCompany(company)
-    const c = allClients.find(r => r.client_company === company)
-    if (!c) return
-    prefillUsualServices(allClients.filter(r => r.client_company === company))
-    if (!isEditing && c.language) chooseLanguage(c.language === 'fr' ? 'fr' : 'en')
-    if (c.client_name)    setClientName(c.client_name)
     if (c.client_email)   setClientEmail(c.client_email)
     if (c.address_line1)  setAddressLine1(c.address_line1)
     setAddressLine2(c.address_line2 || '')
