@@ -17,6 +17,8 @@ import { t, langOf, fmtPct } from '../lib/i18n'
 import { formatCAD, formatDate, formatDateShort, STATUS_COLORS, daysOverdue, getProvinceTaxLabel, getProvinceTaxRate, utcToETDateStr, todayET } from '../lib/invoiceUtils'
 import { amountPaid, balanceDue, isPartlyPaid, paymentsOf, withPayment, withoutPayment } from '../lib/payments'
 import { nextMonthly } from '../lib/recurring'
+import { DEFAULT_CADENCE, remindedStage } from '../lib/reminderRules.js'
+import { fetchReminderCadence, recordReminder } from '../lib/reminders'
 
 export default function InvoiceView() {
   const { id } = useParams()
@@ -109,6 +111,9 @@ export default function InvoiceView() {
     setPdfLoading(false)
   }
 
+  const [cadence, setCadence] = useState(DEFAULT_CADENCE)
+  useEffect(() => { fetchReminderCadence().then(setCadence) }, [])
+
   async function handleEmail() {
     if (!invoice.client_email) {
       setEmailMsg({ type: 'error', text: 'No client email on this invoice. Edit it to add one.' })
@@ -147,8 +152,10 @@ export default function InvoiceView() {
       logEmailSend(invoice)
       const now = new Date().toISOString()
       const emailLog = [...(invoice.email_log || []), now]
-      await supabase.from('invoices').update({ reminded_at: now, email_log: emailLog }).eq('id', id)
-      setInvoice(prev => ({ ...prev, reminded_at: now, email_log: emailLog }))
+      const nextStage = Math.min(remindedStage(invoice, cadence) + 1, cadence.length)
+      const { error } = await recordReminder(id, now, emailLog, nextStage)
+      if (error) throw new Error(error)
+      setInvoice(prev => ({ ...prev, reminded_at: now, email_log: emailLog, reminder_count: nextStage }))
       setEmailMsg({ type: 'success', text: `Reminder emailed to ${invoice.client_email}!` })
     } catch (e) {
       const msg = e?.text || e?.message || (typeof e === 'string' ? e : JSON.stringify(e)) || 'Unknown error'
@@ -242,6 +249,14 @@ export default function InvoiceView() {
           )}
           <button className="btn btn-danger btn-sm" onClick={() => setShowDeleteModal(true)}>Delete</button>
         </div>
+
+        {invoice.status === 'sent' && (
+          <div style={{ fontSize: 13, color: '#64748b', margin: '-4px 0 10px' }}>
+            {remindedStage(invoice, cadence) > 0
+              ? `Reminder ${Math.min(remindedStage(invoice, cadence), cadence.length)} of ${cadence.length} · last sent ${formatDate(invoice.reminded_at)}`
+              : `${cadence.length} reminders set: first at ${cadence[0]} days past due`}
+          </div>
+        )}
 
         {emailMsg && (
           <div className={`alert alert-${emailMsg.type === 'success' ? 'success' : 'error'}`}>{emailMsg.text}</div>

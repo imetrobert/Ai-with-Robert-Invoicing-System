@@ -317,6 +317,10 @@ alter table public.invoice_settings add column if not exists seniors_gst_number 
 alter table public.invoice_settings add column if not exists seniors_qst_number text not null default '';
 alter table public.invoice_settings add column if not exists business_gst_number text not null default '';
 alter table public.invoice_settings add column if not exists business_qst_number text not null default '';
+
+-- Added 2026-12-30 (see migrations/20261230_reminder_cadence.sql)
+alter table public.invoice_settings add column if not exists reminder_cadence int[] default '{3,10,20}';
+alter table public.invoices add column if not exists reminder_count int default 0;
 alter table public.invoices add column if not exists gst_number text;
 alter table public.invoices add column if not exists qst_number text;
 alter table public.invoices add column if not exists show_tax_numbers boolean not null default true;

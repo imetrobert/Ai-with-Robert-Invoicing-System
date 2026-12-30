@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import Navbar from './Navbar'
 import { fetchTaxSettings, saveTaxSettings, NO_TAX_SETTINGS } from '../lib/taxSettings'
+import { cadenceText, parseCadence } from '../lib/reminderRules.js'
+import { fetchReminderCadence, saveReminderCadence } from '../lib/reminders'
 
 const SETS = [
   { key: 'shared',   title: 'Both brands' },
@@ -16,7 +18,12 @@ export default function TaxSettings({ session }) {
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState({ text: '', ok: true })
 
-  useEffect(() => { fetchTaxSettings().then(v => { setS(v); setLoading(false) }) }, [])
+  const [cadence, setCadence] = useState('3, 10, 20')
+  const [cadenceBad, setCadenceBad] = useState(false)
+  useEffect(() => {
+    fetchTaxSettings().then(v => { setS(v); setLoading(false) })
+    fetchReminderCadence().then(d => setCadence(cadenceText(d)))
+  }, [])
 
   const setNum = (k, f) => e => setS({ ...s, nums: { ...s.nums, [k]: { ...s.nums[k], [f]: e.target.value } } })
 
@@ -24,7 +31,13 @@ export default function TaxSettings({ session }) {
     e.preventDefault()
     setSaving(true); setMsg({ text: '', ok: true })
     const { error } = await saveTaxSettings(s)
-    setSaving(false)
+    if (!error) {
+      const r = await saveReminderCadence(parseCadence(cadence))
+      setSaving(false)
+      if (r.error) { setMsg({ text: 'Tax settings saved, but the reminder timing was not: ' + r.error, ok: false }); return }
+    } else {
+      setSaving(false)
+    }
     setMsg(error ? { text: error, ok: false } : { text: 'Saved. New invoices will use these settings.', ok: true })
   }
 
@@ -74,6 +87,26 @@ export default function TaxSettings({ session }) {
                 </div>
               </div>
             ))}
+
+            <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 12, marginBottom: 12 }}>
+              <strong>Payment reminders</strong>
+              <div className="form-group" style={{ marginTop: 8 }}>
+                <label className="form-label">Days past due for each reminder</label>
+                <input
+                  className="form-control"
+                  value={cadence}
+                  onChange={e => { setCadence(e.target.value); setCadenceBad(parseCadence(e.target.value).join(', ') !== e.target.value.replace(/\s+/g, ' ').trim()) }}
+                  placeholder="3, 10, 20"
+                  inputMode="numeric"
+                  autoComplete="off"
+                />
+                <div style={{ fontSize: 13, color: cadenceBad ? '#b91c1c' : '#64748b', marginTop: 4 }}>
+                  {cadenceBad
+                    ? 'Type the days as numbers separated by commas, for example 3, 10, 20. Anything else is ignored.'
+                    : `The dashboard lists an invoice when it reaches each of these days. Saving keeps: ${cadenceText(cadence)}.`}
+                </div>
+              </div>
+            </div>
 
             <p style={{ fontSize: 15, color: '#64748b' }}>
               With tax on, new invoices charge GST/HST (and QST in Quebec) by default. On each invoice you can still switch tax off, or hide the
