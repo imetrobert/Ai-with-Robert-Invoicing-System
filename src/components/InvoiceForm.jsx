@@ -27,12 +27,14 @@ const EMPTY_LINE = (brand = DEFAULT_BRAND) => ({
 })
 
 const BRAND_KEY = 'invoiceBrand'
+// Only these are remembered and reused. Hub is used only when picked for the invoice itself.
+const REMEMBERED_BRANDS = ['seniors', 'business']
 function initialBrand(searchParams) {
   const q = searchParams.get('brand')
   if (BRANDS[q]) return q
   try {
     const saved = localStorage.getItem(BRAND_KEY)
-    if (BRANDS[saved]) return saved
+    if (REMEMBERED_BRANDS.includes(saved)) return saved
   } catch (_) { /* storage unavailable */ }
   return DEFAULT_BRAND
 }
@@ -216,7 +218,7 @@ export default function InvoiceForm() {
     if (isEditing || !book || brandTouched.current) return
     if (['brand', 'from', 'client', 'lead_name', 'lead_email', 'quote'].some(k => searchParams.get(k))) return
     const def = pickProfile(book.profiles)
-    if (def) changeBrand(def.brand, false)
+    if (def && REMEMBERED_BRANDS.includes(def.brand)) changeBrand(def.brand, false)
   }, [book])
 
   // The hub exists only as a profile: a remembered or typed "hub" falls back when none is active.
@@ -282,7 +284,7 @@ export default function InvoiceForm() {
   function changeBrand(next, remember = true) {
     if (isEditing || next === brand) return
     setBrand(next)
-    if (remember) { try { localStorage.setItem(BRAND_KEY, next) } catch (_) { /* storage unavailable */ } }
+    if (remember && REMEMBERED_BRANDS.includes(next)) { try { localStorage.setItem(BRAND_KEY, next) } catch (_) { /* storage unavailable */ } }
     // Nothing entered yet -> start the new brand with a clean first line.
     if (lineItems.every(l => !l.service_name)) setLineItems([EMPTY_LINE(next)])
     else if (next !== 'seniors') {
@@ -354,8 +356,10 @@ export default function InvoiceForm() {
     supabase.from('invoices').select('*').ilike('client_email', who.email).order('created_at', { ascending: false }).limit(1).then(({ data }) => {
       const last = data?.[0]
       const lang = last?.language === 'fr' ? 'fr' : 'en'
+      // A client's earlier Hub invoice does not make this new one a Hub invoice.
+      const lastBrand = last && REMEMBERED_BRANDS.includes(brandOf(last).id) ? brandOf(last).id : brand
       if (last) {
-        changeBrand(brandOf(last).id, false)
+        changeBrand(lastBrand, false)
         setAddressLine1(last.address_line1 || '')
         setAddressLine2(last.address_line2 || '')
         setAddressCity(last.address_city || '')
@@ -367,7 +371,7 @@ export default function InvoiceForm() {
       setClientCompany(who.company || '')
       setClientEmail(who.email)
       const calls = unbilledTally(who).calls
-      if (calls.length) setLineItems(calls.map(c => ({ ...EMPTY_LINE(last ? brandOf(last).id : brand), ...callLine(c, who, lang) })))
+      if (calls.length) setLineItems(calls.map(c => ({ ...EMPTY_LINE(lastBrand), ...callLine(c, who, lang) })))
     })
   }, [clientBook, book])
 

@@ -61,3 +61,4 @@ Added Business profiles (Settings): legal entity (owner, NEQ, address, private n
 - 2026-12-29: per-client pricing: a Clients page (#/clients) with rate rows and a phone call log, a draft invoice from unbilled calls, and a savings note on lines priced at a client rate. Needs migration 20261229_clients_and_client_rates.sql; client names, emails and prices live only in the database.
 - 2026-12-29: a new invoice now starts with today's date in Montreal time as its service date (late in the evening it showed tomorrow).
 - 2026-12-30 [Claude]: invoice email greeting now puts the client's company on its own line; removed the emoji from the payment status banner.
+- 2026-12-30 [Claude]: a new invoice no longer opens on Hub from the remembered brand, the default profile or a client's earlier invoice, so it gets no AWR-H- number unless Hub is chosen.
