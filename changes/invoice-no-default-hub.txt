@@ -1,0 +1,50 @@
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+const BRAND_KEY = 'invoiceBrand'
+function initialBrand(searchParams) {
+@@@ REPLACE
+const BRAND_KEY = 'invoiceBrand'
+// Only these are remembered and reused. Hub is used only when picked for the invoice itself.
+const REMEMBERED_BRANDS = ['seniors', 'business']
+function initialBrand(searchParams) {
+@@@ END
+@@@ FIND
+    const saved = localStorage.getItem(BRAND_KEY)
+    if (BRANDS[saved]) return saved
+@@@ REPLACE
+    const saved = localStorage.getItem(BRAND_KEY)
+    if (REMEMBERED_BRANDS.includes(saved)) return saved
+@@@ END
+@@@ FIND
+    const def = pickProfile(book.profiles)
+    if (def) changeBrand(def.brand, false)
+@@@ REPLACE
+    const def = pickProfile(book.profiles)
+    if (def && REMEMBERED_BRANDS.includes(def.brand)) changeBrand(def.brand, false)
+@@@ END
+@@@ FIND
+    setBrand(next)
+    if (remember) { try { localStorage.setItem(BRAND_KEY, next) } catch (_) { /* storage unavailable */ } }
+@@@ REPLACE
+    setBrand(next)
+    if (remember && REMEMBERED_BRANDS.includes(next)) { try { localStorage.setItem(BRAND_KEY, next) } catch (_) { /* storage unavailable */ } }
+@@@ END
+@@@ FIND
+      if (last) {
+        changeBrand(brandOf(last).id, false)
+@@@ REPLACE
+      // A client's earlier Hub invoice does not make this new one a Hub invoice.
+      const lastBrand = last && REMEMBERED_BRANDS.includes(brandOf(last).id) ? brandOf(last).id : brand
+      if (last) {
+        changeBrand(lastBrand, false)
+@@@ END
+@@@ FIND
+      const calls = unbilledTally(who).calls
+      if (calls.length) setLineItems(calls.map(c => ({ ...EMPTY_LINE(last ? brandOf(last).id : brand), ...callLine(c, who, lang) })))
+@@@ REPLACE
+      const calls = unbilledTally(who).calls
+      if (calls.length) setLineItems(calls.map(c => ({ ...EMPTY_LINE(lastBrand), ...callLine(c, who, lang) })))
+@@@ END
+@@@ APPEND: docs/HISTORY.md
+- 2026-12-30 [Claude]: a new invoice no longer opens on Hub from the remembered brand, the default profile or a client's earlier invoice, so it gets no AWR-H- number unless Hub is chosen.
+@@@ END
