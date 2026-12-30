@@ -222,9 +222,14 @@ export default function InvoiceView() {
               Emailed {formatDateShort(utcToETDateStr(invoice.emailed_at))}
             </span>
           )}
-          <span style={{ fontSize: 14, color: (invoice.view_count || 0) > 0 ? 'var(--blue)' : 'var(--muted)', fontWeight: 600 }}>
-            👁 {invoice.view_count || 0} invoice link click{invoice.view_count !== 1 ? 's' : ''}
-            {invoice.first_viewed_at ? ` · first clicked ${formatDateShort(utcToETDateStr(invoice.first_viewed_at))}` : ''}
+          {/* A click here is the public invoice page loading, never the email being opened: say so, and use a pointer
+              rather than an eye, which read as "seen". */}
+          <span style={{ fontSize: 14, color: (invoice.view_count || 0) > 0 ? 'var(--blue)' : 'var(--muted)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            title="Counts clicks on the invoice link, not email views">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 2v18l5.2-5.2 3.3 6.7 3-1.5-3.3-6.6L19 12z"/></svg>
+            {invoice.view_count || 0} invoice link click{invoice.view_count !== 1 ? 's' : ''}
+            <span style={{ color: 'var(--muted)', fontWeight: 400 }}>· clicks on the link, not email views</span>
+            {invoice.first_viewed_at ? <span style={{ color: 'var(--muted)', fontWeight: 400 }}>· first clicked {formatDateShort(utcToETDateStr(invoice.first_viewed_at))}</span> : null}
           </span>
           <span style={{ fontSize: 14, color: (invoice.pdf_download_count || 0) > 0 ? 'var(--blue)' : 'var(--muted)', fontWeight: 600 }}>
             ⬇ {invoice.pdf_download_count || 0} PDF download{invoice.pdf_download_count !== 1 ? 's' : ''}
