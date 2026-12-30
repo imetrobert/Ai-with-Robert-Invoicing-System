@@ -1,0 +1,460 @@
+Change file: a client rate on a Custom Service line, by the name typed on it.
+
+Rob's Michael invoices are built on Custom Service lines (every Business line starts that way), and a client
+rate could only be attached to a catalog service, so his custom rate never applied, on a duplicate or on a
+new invoice. A custom line can now carry a client rate stored by the name typed on the line, so "AI Tutoring
+Session" keeps its own rate while the catalog services keep theirs. The rate form gains Custom Service (by its
+name on the invoice), the invoice line fills the client rate as soon as the name is typed, a price typed by
+hand is still never overwritten, and a line that is not using a client rate the client has now says so.
+Test: node scripts/check_clients.mjs, ten new cases. No database change; existing rows keep working.
+
+@@@ FILE: src/lib/clients.js
+@@@ FIND
+import { lineAmount, savingsOf } from './savings.js'
+import { todayET } from './invoiceUtils'
+
+export const PHONE_FIRST_KEY = 'phone-first-block'
+export const PHONE_NEXT_KEY = 'phone-next-block'
+
+// "The database step has not been done yet" (missing table or column), as opposed to a passing error.
+const notInstalled = e => !!e && (['42P01', '42703', '42883', 'PGRST202', 'PGRST204', 'PGRST205'].includes(e.code) || /does not exist|could not find/i.test(e.message || ''))
+
+// Every client with its rate rows and calls, plus the invoice history used for allowances and savings.
+export async function fetchClients() {
+  const [c, r, p, i] = await Promise.all([
+@@@ REPLACE
+import { lineAmount, savingsOf } from './savings.js'
+import { todayET } from './invoiceUtils'
+
+export const PHONE_FIRST_KEY = 'phone-first-block'
+export const PHONE_NEXT_KEY = 'phone-next-block'
+
+// A client rate for a Custom Service line is keyed by the name typed on the line, so one client can hold
+// a rate for each named custom service ("AI Tutoring Session") while a catalog service keeps its own id.
+export const customKey = name => 'custom:' + String(name || '').trim().toLowerCase()
+export const isCustomKey = key => String(key || '').startsWith('custom:')
+export const customName = key => String(key || '').replace(/^custom:/, '')
+export const lineKey = line => (line?.service_id === 'custom' ? customKey(line.service_name) : line?.service_id)
+
+// "The database step has not been done yet" (missing table or column), as opposed to a passing error.
+const notInstalled = e => !!e && (['42P01', '42703', '42883', 'PGRST202', 'PGRST204', 'PGRST205'].includes(e.code) || /does not exist|could not find/i.test(e.message || ''))
+
+// Every client with its rate rows and calls, plus the invoice history used for allowances and savings.
+export async function fetchClients() {
+  const [c, r, p, i] = await Promise.all([
+@@@ END
+@@@ FIND
+    if (!(minutes > 0)) return line
+    if (![line.auto_rate, phoneAmount(minutes, line.phone_rates || {})].some(v => v !== undefined && Number(v) === rate)) return line
+    const priced = pricePhoneLine(line, minutes, client, invoices, lang, today)
+    const generated = ['en', 'fr'].some(l => phoneDescription(minutes, l, line.phone_rates || {}) === line.description)
+    return generated ? priced : { ...priced, description: line.description }
+  }
+  const regular = catalogRate(line.service_id)
+  if (regular === undefined) return line
+  const rows = (client?.rates || []).filter(r => r.service_key === line.service_id)
+  const known = [line.auto_rate ?? regular, ...rows.map(r => r.client_rate)]
+  if (!known.some(v => Number(v) === rate)) return line
+  const row = client ? rateRow(client, line.service_id, invoices, today) : null
+  if (row) {
+    const price = Number(row.client_rate)
+    return withStandard({ ...stripPricing(line), rate: price, auto_rate: price, standard_rate: Number(row.standard_rate) })
+  }
+  if (line.standard_amount === undefined && rate === regular) return line
+  return { ...stripPricing(line), rate: regular }
+}
+
+// What the client has saved on all their invoices. Shown in the app only.
+export function clientSavingsToDate(client, invoices) {
+@@@ REPLACE
+    if (!(minutes > 0)) return line
+    if (![line.auto_rate, phoneAmount(minutes, line.phone_rates || {})].some(v => v !== undefined && Number(v) === rate)) return line
+    const priced = pricePhoneLine(line, minutes, client, invoices, lang, today)
+    const generated = ['en', 'fr'].some(l => phoneDescription(minutes, l, line.phone_rates || {}) === line.description)
+    return generated ? priced : { ...priced, description: line.description }
+  }
+  const custom = line.service_id === 'custom'
+  const key = lineKey(line)
+  const regular = catalogRate(line.service_id)
+  if (regular === undefined && !custom) return line
+  const rows = (client?.rates || []).filter(r => r.service_key === key)
+  const known = [line.auto_rate ?? regular, ...rows.map(r => r.client_rate)]
+  if (!custom && !known.some(v => Number(v) === rate)) return line
+  const row = client ? rateRow(client, key, invoices, today) : null
+  if (row) {
+    // A custom line keeps a price typed by hand. A line with no price yet, or one still at the client's
+    // standard price or already at their rate, takes the client rate.
+    if (custom && rate && ![row.standard_rate, row.client_rate, line.auto_rate].some(v => v !== undefined && v !== null && Number(v) === rate)) return line
+    const price = Number(row.client_rate), std = Number(row.standard_rate)
+    return withStandard({ ...stripPricing(line), rate: price, auto_rate: price, ...(Number.isFinite(std) ? { standard_rate: std } : {}) })
+  }
+  if (custom) return line
+  if (line.standard_amount === undefined && rate === regular) return line
+  return { ...stripPricing(line), rate: regular }
+}
+
+// What the client has saved on all their invoices. Shown in the app only.
+export function clientSavingsToDate(client, invoices) {
+@@@ END
+
+@@@ FILE: src/components/Clients.jsx
+@@@ FIND
+import Navbar from './Navbar'
+import { SERVICES, BUSINESS_SERVICES } from '../lib/services'
+import { phoneAmount } from '../lib/phoneSupport'
+import { formatCAD, todayET } from '../lib/invoiceUtils'
+import {
+  fetchClients, catalogRate, phoneRatesFor, hasAllowance, allowanceLeft, isExpired, unbilledTally,
+  tallyPrompt, clientSavingsToDate, PHONE_FIRST_KEY, PHONE_NEXT_KEY,
+} from '../lib/clients'
+
+const SERVICE_OPTIONS = [
+  { id: PHONE_FIRST_KEY, label: 'Phone: first 15 minutes' },
+  { id: PHONE_NEXT_KEY, label: 'Phone: each further 15 minutes' },
+  ...[...SERVICES, ...BUSINESS_SERVICES].filter(s => s.id !== 'custom').map(s => ({ id: s.id, label: s.name })),
+]
+const serviceLabel = key => SERVICE_OPTIONS.find(o => o.id === key)?.label || key
+
+const NEW_CLIENT = { name: '', email: '', alt_emails: '', company: '', phone_tally_threshold_minutes: '', month_end_invoicing: false }
+const newRate = clientId => ({ client_id: clientId, service_key: PHONE_FIRST_KEY, standard_rate: catalogRate(PHONE_FIRST_KEY), client_rate: '', allowance_quantity: '', package_started_on: '', ends_on: '', active: true })
+
+function Field({ label, value, onChange, type = 'text', ...rest }) {
+  return (
+@@@ REPLACE
+import Navbar from './Navbar'
+import { SERVICES, BUSINESS_SERVICES } from '../lib/services'
+import { phoneAmount } from '../lib/phoneSupport'
+import { formatCAD, todayET } from '../lib/invoiceUtils'
+import {
+  fetchClients, catalogRate, phoneRatesFor, hasAllowance, allowanceLeft, isExpired, unbilledTally,
+  tallyPrompt, clientSavingsToDate, customKey, isCustomKey, customName, PHONE_FIRST_KEY, PHONE_NEXT_KEY,
+} from '../lib/clients'
+
+const SERVICE_OPTIONS = [
+  { id: PHONE_FIRST_KEY, label: 'Phone: first 15 minutes' },
+  { id: PHONE_NEXT_KEY, label: 'Phone: each further 15 minutes' },
+  { id: 'custom', label: 'Custom Service (by its name on the invoice)' },
+  ...[...SERVICES, ...BUSINESS_SERVICES].filter(s => s.id !== 'custom').map(s => ({ id: s.id, label: s.name })),
+]
+// A custom service is stored by its name, so the row reads as the name Rob types on the invoice.
+const serviceLabel = key => isCustomKey(key) ? customName(key) : (SERVICE_OPTIONS.find(o => o.id === key)?.label || key)
+
+const NEW_CLIENT = { name: '', email: '', alt_emails: '', company: '', phone_tally_threshold_minutes: '', month_end_invoicing: false }
+const newRate = clientId => ({ client_id: clientId, service_key: PHONE_FIRST_KEY, standard_rate: catalogRate(PHONE_FIRST_KEY), client_rate: '', allowance_quantity: '', package_started_on: '', ends_on: '', active: true })
+
+function Field({ label, value, onChange, type = 'text', ...rest }) {
+  return (
+@@@ END
+@@@ FIND
+        updated_at: new Date().toISOString(),
+      }, row.id)
+      return done(error, 'Client saved.')
+    }
+    if (kind === 'rate') {
+      const standard = parseFloat(row.standard_rate), price = parseFloat(row.client_rate)
+      if (!(standard >= 0) || !(price >= 0)) return fail('Enter the standard rate and the client rate.')
+      const { error } = await write('client_rates', {
+        client_id: row.client_id, service_key: row.service_key, standard_rate: standard, client_rate: price,
+        allowance_quantity: row.allowance_quantity === '' || row.allowance_quantity === null ? null : parseFloat(row.allowance_quantity),
+        package_started_on: row.package_started_on || null, ends_on: row.ends_on || null, active: !!row.active,
+        updated_at: new Date().toISOString(),
+      }, row.id)
+      return done(error, 'Rate saved.')
+    }
+@@@ REPLACE
+        updated_at: new Date().toISOString(),
+      }, row.id)
+      return done(error, 'Client saved.')
+    }
+    if (kind === 'rate') {
+      const standard = parseFloat(row.standard_rate), price = parseFloat(row.client_rate)
+      const custom = row.service_key === 'custom' || isCustomKey(row.service_key)
+      const serviceKey = custom ? customKey(isCustomKey(row.service_key) ? customName(row.service_key) : row.custom_name) : row.service_key
+      if (custom && !customName(serviceKey).trim()) return fail('Type the custom service name exactly as it appears on the invoice.')
+      if (!(standard >= 0) || !(price >= 0)) return fail('Enter the standard rate and the client rate.')
+      const { error } = await write('client_rates', {
+        client_id: row.client_id, service_key: serviceKey, standard_rate: standard, client_rate: price,
+        allowance_quantity: row.allowance_quantity === '' || row.allowance_quantity === null ? null : parseFloat(row.allowance_quantity),
+        package_started_on: row.package_started_on || null, ends_on: row.ends_on || null, active: !!row.active,
+        updated_at: new Date().toISOString(),
+      }, row.id)
+      return done(error, 'Rate saved.')
+    }
+@@@ END
+@@@ FIND
+
+        {edit?.kind === 'rate' && (
+          <form onSubmit={submit} className="card" style={{ padding: 18, marginBottom: 14 }}>
+            <h2 style={{ marginBottom: 12 }}>{row.id ? 'Edit rate' : 'Add a rate'} · {edit.client.name}</h2>
+            <div className="form-group">
+              <label className="form-label">Service</label>
+              <select className="form-control" value={row.service_key}
+                onChange={e => { set('service_key')(e.target.value); set('standard_rate')(catalogRate(e.target.value)) }}>
+                {SERVICE_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select>
+            </div>
+            <Field label="Standard rate (CAD)" type="number" inputMode="decimal" min="0" step="0.01" value={row.standard_rate} onChange={set('standard_rate')} />
+            <Field label="Client rate (CAD)" type="number" inputMode="decimal" min="0" step="0.01" value={row.client_rate} onChange={set('client_rate')} />
+            <Field label="Allowance quantity (optional)" type="number" inputMode="decimal" min="0" step="0.25" value={row.allowance_quantity} onChange={set('allowance_quantity')} />
+            <Field label="Package start date (optional)" type="date" value={row.package_started_on} onChange={set('package_started_on')} />
+            <Field label="End date (optional)" type="date" value={row.ends_on} onChange={set('ends_on')} />
+            <Check label="Active" checked={row.active} onChange={set('active')} />
+@@@ REPLACE
+
+        {edit?.kind === 'rate' && (
+          <form onSubmit={submit} className="card" style={{ padding: 18, marginBottom: 14 }}>
+            <h2 style={{ marginBottom: 12 }}>{row.id ? 'Edit rate' : 'Add a rate'} · {edit.client.name}</h2>
+            <div className="form-group">
+              <label className="form-label">Service</label>
+              <select className="form-control" value={isCustomKey(row.service_key) ? 'custom' : row.service_key}
+                onChange={e => { set('service_key')(e.target.value); set('standard_rate')(e.target.value === 'custom' ? '' : catalogRate(e.target.value)) }}>
+                {SERVICE_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select>
+            </div>
+            {(row.service_key === 'custom' || isCustomKey(row.service_key)) && (
+              <Field label="Custom service name (as typed on the invoice)" value={isCustomKey(row.service_key) ? customName(row.service_key) : (row.custom_name || '')}
+                onChange={v => { set('custom_name')(v); set('service_key')('custom') }} />
+            )}
+            <Field label="Standard rate (CAD)" type="number" inputMode="decimal" min="0" step="0.01" value={row.standard_rate} onChange={set('standard_rate')} />
+            <Field label="Client rate (CAD)" type="number" inputMode="decimal" min="0" step="0.01" value={row.client_rate} onChange={set('client_rate')} />
+            <Field label="Allowance quantity (optional)" type="number" inputMode="decimal" min="0" step="0.25" value={row.allowance_quantity} onChange={set('allowance_quantity')} />
+            <Field label="Package start date (optional)" type="date" value={row.package_started_on} onChange={set('package_started_on')} />
+            <Field label="End date (optional)" type="date" value={row.ends_on} onChange={set('ends_on')} />
+            <Check label="Active" checked={row.active} onChange={set('active')} />
+@@@ END
+@@@ FIND
+                        r.ends_on && `ends ${r.ends_on}`,
+                        !r.active && 'Off',
+                      ].filter(Boolean).join(' · ')}
+                      {isExpired(r) && <strong style={{ color: 'var(--danger)' }}> · Expired</strong>}
+                    </div>
+                  </div>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => open('rate', { ...r, allowance_quantity: r.allowance_quantity ?? '', package_started_on: r.package_started_on || '', ends_on: r.ends_on || '' }, client)}>Edit</button>
+                </div>
+              ))}
+
+              {tally.calls.length > 0 && <div style={{ marginTop: 12, fontWeight: 700 }}>Unbilled calls</div>}
+              {tally.calls.map(c => (
+                <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', borderTop: '1px solid var(--border)', padding: '8px 0' }}>
+@@@ REPLACE
+                        r.ends_on && `ends ${r.ends_on}`,
+                        !r.active && 'Off',
+                      ].filter(Boolean).join(' · ')}
+                      {isExpired(r) && <strong style={{ color: 'var(--danger)' }}> · Expired</strong>}
+                    </div>
+                  </div>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => open('rate', { ...r, allowance_quantity: r.allowance_quantity ?? '', package_started_on: r.package_started_on || '', ends_on: r.ends_on || '', custom_name: isCustomKey(r.service_key) ? customName(r.service_key) : '' }, client)}>Edit</button>
+                </div>
+              ))}
+
+              {tally.calls.length > 0 && <div style={{ marginTop: 12, fontWeight: 700 }}>Unbilled calls</div>}
+              {tally.calls.map(c => (
+                <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', borderTop: '1px solid var(--border)', padding: '8px 0' }}>
+@@@ END
+
+@@@ FILE: src/components/InvoiceForm.jsx
+@@@ FIND
+import { useState, useEffect, useRef } from 'react'
+import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
+import Navbar from './Navbar'
+import { LANGS, t } from '../lib/i18n'
+import { getServices, catalogText, localizeLines, EXTRA_SERVICES } from '../lib/services'
+import { fetchClients as fetchClientBook, findClient, priceLine, pricePhoneLine, stripPricing, withStandard, callLine, unbilledTally } from '../lib/clients'
+import { savingsOf, totalSavings } from '../lib/savings'
+import { fetchProfiles } from '../lib/profiles'
+import { pickProfile, taxStatus } from '../lib/issuer'
+import { taxNumbersProblem } from '../lib/taxNumbers'
+import LeadImport, { suggestServiceIds } from './LeadImport'
+import { usualServiceLines } from '../lib/usualServices'
+@@@ REPLACE
+import { useState, useEffect, useRef } from 'react'
+import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
+import Navbar from './Navbar'
+import { LANGS, t } from '../lib/i18n'
+import { getServices, catalogText, localizeLines, EXTRA_SERVICES } from '../lib/services'
+import { fetchClients as fetchClientBook, findClient, priceLine, pricePhoneLine, stripPricing, withStandard, callLine, unbilledTally, isCustomKey, customName, lineKey, isExpired, PHONE_FIRST_KEY, PHONE_NEXT_KEY } from '../lib/clients'
+import { savingsOf, totalSavings } from '../lib/savings'
+import { fetchProfiles } from '../lib/profiles'
+import { pickProfile, taxStatus } from '../lib/issuer'
+import { taxNumbersProblem } from '../lib/taxNumbers'
+import LeadImport, { suggestServiceIds } from './LeadImport'
+import { usualServiceLines } from '../lib/usualServices'
+@@@ END
+@@@ FIND
+  const client = findClient(clientBook?.clients, clientEmail)
+  const history = (clientBook?.invoices || []).filter(i => i.id !== id)
+  // Invoices plus the other lines on this form, so one allowance is not spent twice on the same invoice.
+  const historyWith = others => client ? [...history, { client_id: client.id, service_date: serviceDate, services: others }] : history
+  const repriceAll = (lines, who) => lines.reduce((done, line) => [...done, priceLine(line, who, historyWith(done), language, todayET())], [])
+
+  // A different client on the invoice: price the lines again. A saved invoice keeps its prices until
+  // its email is changed, and an issued one is never repriced.
+  const pricedFor = useRef(undefined)
+  useEffect(() => {
+    if (!clientBook?.available || loading) return
+    const key = client?.id || ''
+@@@ REPLACE
+  const client = findClient(clientBook?.clients, clientEmail)
+  const history = (clientBook?.invoices || []).filter(i => i.id !== id)
+  // Invoices plus the other lines on this form, so one allowance is not spent twice on the same invoice.
+  const historyWith = others => client ? [...history, { client_id: client.id, service_date: serviceDate, services: others }] : history
+  const repriceAll = (lines, who) => lines.reduce((done, line) => [...done, priceLine(line, who, historyWith(done), language, todayET())], [])
+
+  // A client rate this line is not using, in one line, so a rate set for another name or service is visible.
+  const rateHint = item => {
+    const rows = (client?.rates || []).filter(r => r.active && !isExpired(r) && r.service_key !== PHONE_FIRST_KEY && r.service_key !== PHONE_NEXT_KEY)
+    if (!rows.length || rows.some(r => r.service_key === lineKey(item))) return ''
+    const label = k => isCustomKey(k) ? customName(k) : ([...getServices(brand), ...EXTRA_SERVICES].find(x => x.id === k)?.name || k)
+    return `${client.name} has a client rate for ${rows.map(r => `${label(r.service_key)} ${formatCAD(Number(r.client_rate))}`).join(', ')}. A line uses it when it has that service, or that name on a Custom Service line.`
+  }
+
+  // A different client on the invoice: price the lines again. A saved invoice keeps its prices until
+  // its email is changed, and an issued one is never repriced.
+  const pricedFor = useRef(undefined)
+  useEffect(() => {
+    if (!clientBook?.available || loading) return
+    const key = client?.id || ''
+@@@ END
+@@@ FIND
+      return client && svc ? priceLine(line, client, historyWith(prev.filter((_, j) => j !== idx)), language, todayET()) : line
+    }))
+  }
+
+  function updateLine(idx, field, value) {
+    const v = (field === 'quantity' || field === 'people' || field === 'rate') && value === '' ? 0 : value
+    setLineItems(prev => prev.map((item, i) => i !== idx ? item
+      : field === 'quantity' || field === 'people' ? withStandard({ ...item, [field]: v }) : { ...item, [field]: v }))
+  }
+
+  // Phone support: the minutes set the description (the breakdown) and the rate; quantity stays 1.
+  function setCallMinutes(idx, value) {
+    const minutes = parseInt(value, 10) || 0
+    setLineItems(prev => prev.map((item, i) => i !== idx ? item
+@@@ REPLACE
+      return client && svc ? priceLine(line, client, historyWith(prev.filter((_, j) => j !== idx)), language, todayET()) : line
+    }))
+  }
+
+  function updateLine(idx, field, value) {
+    const v = (field === 'quantity' || field === 'people' || field === 'rate') && value === '' ? 0 : value
+    setLineItems(prev => prev.map((item, i) => {
+      if (i !== idx) return item
+      if (field === 'quantity' || field === 'people') return withStandard({ ...item, [field]: v })
+      const next = { ...item, [field]: v }
+      // A Custom Service line takes the client's rate for that name as soon as the name is typed.
+      if (field === 'service_name' && item.service_id === 'custom' && client) {
+        return priceLine(next, client, historyWith(prev.filter((_, j) => j !== idx)), language, todayET())
+      }
+      return next
+    }))
+  }
+
+  // Phone support: the minutes set the description (the breakdown) and the rate; quantity stays 1.
+  function setCallMinutes(idx, value) {
+    const minutes = parseInt(value, 10) || 0
+    setLineItems(prev => prev.map((item, i) => i !== idx ? item
+@@@ END
+@@@ FIND
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label">{brand !== 'seniors' ? 'Service' : 'Custom Name'}</label>
+                        <input className="form-control" value={item.service_name} onChange={e => updateLine(idx, 'service_name', e.target.value)} placeholder={item.service_id === 'credit' ? 'e.g. Founding client credit' : brand !== 'seniors' ? 'e.g. AI Opportunity Assessment' : 'e.g. ChatGPT Setup'} />
+                      </div>
+                    )}
+
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label className="form-label">Description (optional)</label>
+                      <input className="form-control" value={item.description} onChange={e => updateLine(idx, 'description', e.target.value)} placeholder="Add detail…" />
+                    </div>
+
+                    {/* Fix: was className="line-item-fields" which doesn't exist in CSS — correct class is line-item-inputs */}
+@@@ REPLACE
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label">{brand !== 'seniors' ? 'Service' : 'Custom Name'}</label>
+                        <input className="form-control" value={item.service_name} onChange={e => updateLine(idx, 'service_name', e.target.value)} placeholder={item.service_id === 'credit' ? 'e.g. Founding client credit' : brand !== 'seniors' ? 'e.g. AI Opportunity Assessment' : 'e.g. ChatGPT Setup'} />
+                      </div>
+                    )}
+
+                    {item.service_id !== 'phone-support' && rateHint(item) && (
+                      <div style={{ fontSize: 13, color: 'var(--muted)' }}>{rateHint(item)}</div>
+                    )}
+
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label className="form-label">Description (optional)</label>
+                      <input className="form-control" value={item.description} onChange={e => updateLine(idx, 'description', e.target.value)} placeholder="Add detail…" />
+                    </div>
+
+                    {/* Fix: was className="line-item-fields" which doesn't exist in CSS — correct class is line-item-inputs */}
+@@@ END
+
+@@@ FILE: scripts/check_clients.mjs
+@@@ FIND
+import * as savings from '../src/lib/savings.js'
+
+const src = readFileSync(new URL('../src/lib/clients.js', import.meta.url), 'utf8')
+  .replace(/^import .*$/gm, '')
+  .replace(/^export /gm, '')
+const deps = { SERVICES, BUSINESS_SERVICES, ...phone, lineAmount: savings.lineAmount, savingsOf: savings.savingsOf, todayET: () => '2030-03-10', supabase: null }
+const c = new Function(...Object.keys(deps), src + '\nreturn { findClient, clientRateFor, phoneRatesFor, priceLine, pricePhoneLine, withStandard, clientSavingsToDate, tallyPrompt, callLine, allowanceUsed }')(...Object.values(deps))
+const bad = []
+const eq = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
+
+const rate = (service_key, standard_rate, client_rate, more = {}) => ({ service_key, standard_rate, client_rate, allowance_quantity: null, package_started_on: null, ends_on: null, active: true, ...more })
+const client = (rates = [], more = {}) => ({ id: 'c1', email: 'main@example.com', alt_emails: ['other@example.com'], rates, calls: [], ...more })
+const hour = 'online-session', std = c.clientRateFor(client(), hour)
+@@@ REPLACE
+import * as savings from '../src/lib/savings.js'
+
+const src = readFileSync(new URL('../src/lib/clients.js', import.meta.url), 'utf8')
+  .replace(/^import .*$/gm, '')
+  .replace(/^export /gm, '')
+const deps = { SERVICES, BUSINESS_SERVICES, ...phone, lineAmount: savings.lineAmount, savingsOf: savings.savingsOf, todayET: () => '2030-03-10', supabase: null }
+const c = new Function(...Object.keys(deps), src + '\nreturn { findClient, clientRateFor, phoneRatesFor, priceLine, pricePhoneLine, withStandard, clientSavingsToDate, tallyPrompt, callLine, allowanceUsed, customKey, isCustomKey, customName, lineKey }')(...Object.values(deps))
+const bad = []
+const eq = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
+
+const rate = (service_key, standard_rate, client_rate, more = {}) => ({ service_key, standard_rate, client_rate, allowance_quantity: null, package_started_on: null, ends_on: null, active: true, ...more })
+const client = (rates = [], more = {}) => ({ id: 'c1', email: 'main@example.com', alt_emails: ['other@example.com'], rates, calls: [], ...more })
+const hour = 'online-session', std = c.clientRateFor(client(), hour)
+@@@ END
+@@@ FIND
+const ph = c.pricePhoneLine({ service_id: 'phone-support' }, 30, client(phoneRows), [], 'en', today)
+eq('phone line', [ph.rate, ph.standard_amount], [25, 45])
+const logged = c.callLine({ id: 'k', call_date: today, minutes: 30, amount: 25, first_rate: 10, next_rate: 15 }, client(phoneRows), 'en')
+eq('logged call keeps its price', [c.priceLine(logged, null, [], 'en', today).rate, logged.standard_amount], [25, 45])
+eq('saved to date', c.clientSavingsToDate(client(), [{ client_id: 'c1', services: [line, ph, { rate: 5, quantity: 1 }] }, { client_id: 'c2', services: [line] }]), std * 2 - 80 + 20)
+
+if (bad.length) { console.log('PROBLEMS:\n - ' + bad.join('\n - ')); process.exit(1) }
+console.log('OK: client rates, phone tally and savings behave as expected')
+@@@ REPLACE
+const ph = c.pricePhoneLine({ service_id: 'phone-support' }, 30, client(phoneRows), [], 'en', today)
+eq('phone line', [ph.rate, ph.standard_amount], [25, 45])
+const logged = c.callLine({ id: 'k', call_date: today, minutes: 30, amount: 25, first_rate: 10, next_rate: 15 }, client(phoneRows), 'en')
+eq('logged call keeps its price', [c.priceLine(logged, null, [], 'en', today).rate, logged.standard_amount], [25, 45])
+eq('saved to date', c.clientSavingsToDate(client(), [{ client_id: 'c1', services: [line, ph, { rate: 5, quantity: 1 }] }, { client_id: 'c2', services: [line] }]), std * 2 - 80 + 20)
+
+// Custom Service lines: a client rate is stored by the name typed on the line, so a tutoring line can
+// carry its own rate while the catalog services keep theirs.
+const tut = c.customKey('AI Tutoring Session')
+const custom = (rate, name = 'AI Tutoring Session') => ({ service_id: 'custom', service_name: name, description: '', quantity: 2.5, people: 1, rate })
+const tutRow = rate(tut, 175, 150)
+eq('custom key', tut, 'custom:ai tutoring session')
+eq('custom row reads as its name', c.customName(tut), 'ai tutoring session')
+eq('custom line, no price yet', c.priceLine(custom(0), client([tutRow]), [], 'en', today).rate, 150)
+eq('custom line at the standard price', c.priceLine(custom(175), client([tutRow]), [], 'en', today).rate, 150)
+eq('custom line, name case and spaces', c.priceLine(custom(175, '  ai tutoring SESSION '), client([tutRow]), [], 'en', today).rate, 150)
+eq('custom line typed by hand is kept', c.priceLine(custom(200), client([tutRow]), [], 'en', today).rate, 200)
+eq('custom line, another name', c.priceLine(custom(175, 'Website setup'), client([tutRow]), [], 'en', today).rate, 175)
+eq('custom line, rate off', c.priceLine(custom(175), client([rate(tut, 175, 150, { active: false })]), [], 'en', today).rate, 175)
+eq('custom line keeps its savings note', c.priceLine(custom(175), client([tutRow]), [], 'en', today).standard_amount, 437.5)
+eq('custom line, no client', c.priceLine(custom(175), null, [], 'en', today).rate, 175)
+
+if (bad.length) { console.log('PROBLEMS:\n - ' + bad.join('\n - ')); process.exit(1) }
+console.log('OK: client rates, phone tally and savings behave as expected')
+@@@ END
+
+@@@ APPEND: docs/HISTORY.md
+
+- 2026-12-30: a client rate now applies to a Custom Service line, stored by the name typed on the line, so a named service like "AI Tutoring Session" keeps its own rate on a new or duplicated invoice. The rate form offers Custom Service (by its name on the invoice); a custom line takes the client rate when its name matches and its price is empty, the standard price or already the client rate, and a price typed by hand is still kept. A line that is not using a rate the client has says so under the service name. No database change. Test: node scripts/check_clients.mjs (ten new cases).
+@@@ END
