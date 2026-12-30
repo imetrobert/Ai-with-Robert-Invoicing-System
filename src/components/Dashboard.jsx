@@ -8,6 +8,12 @@ import { dueForRepeat } from '../lib/recurring'
 import { BRANDS, BRAND_LIST, brandOf } from '../lib/brands'
 import { setBrandTheme } from '../lib/brandTheme'
 import { fetchClients, tallyPrompt } from '../lib/clients'
+import { sendInvoiceEmail } from '../lib/emailService'
+import { logEmailSend } from '../lib/emailLog'
+import { fetchIssuer } from '../lib/profiles'
+import { withPayment } from '../lib/payments'
+import { DEFAULT_CADENCE, dueReminders } from '../lib/reminderRules.js'
+import { fetchReminderCadence, recordReminder } from '../lib/reminders'
 
 // Totals for a list of invoices (paid = collected, everything else = outstanding)
 // Collected counts partial payments too; outstanding is what is still owed (drafts included, as before).
@@ -226,6 +232,51 @@ export default function Dashboard() {
   }
   useEffect(() => { setBrandTheme(brandView) }, [])
 
+  // Reminders: worked out here from the invoices already loaded, so no job and no extra query per invoice.
+  const [cadence, setCadence] = useState(DEFAULT_CADENCE)
+  const [remBusy, setRemBusy] = useState('')
+  const [remMsg, setRemMsg] = useState(null)
+  useEffect(() => { fetchReminderCadence().then(setCadence) }, [])
+  const reminders = useMemo(() => dueReminders(invoices, cadence, daysOverdue), [invoices, cadence])
+
+  async function sendReminder(inv, stage) {
+    if (!inv.client_email) {
+      setRemMsg({ ok: false, text: `${inv.invoice_number} has no client email. Open it and add one first.` })
+      return
+    }
+    setRemBusy(inv.id); setRemMsg(null)
+    try {
+      await sendInvoiceEmail(inv, { reminder: true, issuer: await fetchIssuer(inv.id) })
+      logEmailSend(inv)
+      const now = new Date().toISOString()
+      const emailLog = [...(inv.email_log || []), now]
+      const { error } = await recordReminder(inv.id, now, emailLog, stage)
+      if (error) throw new Error(error)
+      setInvoices(prev => prev.map(i => (i.id === inv.id ? { ...i, reminded_at: now, email_log: emailLog, reminder_count: stage } : i)))
+      setRemMsg({ ok: true, text: `Reminder sent to ${inv.client_email}.` })
+    } catch (e) {
+      const msg = e?.text || e?.message || (typeof e === 'string' ? e : 'Unknown error')
+      setRemMsg({ ok: false, text: 'Reminder failed: ' + msg })
+    }
+    setRemBusy('')
+  }
+
+  // Marks the invoice paid by recording the remaining balance as a payment dated today (Interac),
+  // so the totals, the payments list and the exports all agree. The method can be changed on the invoice.
+  async function markPaid(inv) {
+    const owed = balanceDue(inv)
+    setRemBusy(inv.id); setRemMsg(null)
+    const { payments, status } = withPayment(inv, { date: todayET(), amount: owed, method: 'Interac' })
+    const { error } = await supabase.from('invoices').update({ payments, status }).eq('id', inv.id)
+    if (error) {
+      setRemMsg({ ok: false, text: 'Could not mark it paid: ' + error.message })
+    } else {
+      setInvoices(prev => prev.map(i => (i.id === inv.id ? { ...i, payments, status } : i)))
+      setRemMsg({ ok: true, text: `${inv.invoice_number} marked paid: ${formatCAD(owed)} by Interac today. Change the method on the invoice if it was different.` })
+    }
+    setRemBusy('')
+  }
+
   const filtered = useMemo(() => {
     let result = brandInvoices
 
@@ -380,6 +431,41 @@ export default function Dashboard() {
           <button className="alert alert-error" style={{ width: '100%', textAlign: 'left', cursor: 'pointer', marginBottom: 12 }} onClick={() => { setStatusFilter('overdue'); setFiltersOpen(false) }}>
             <strong>{overdueList.length} overdue invoice{overdueList.length !== 1 ? 's' : ''}</strong> · {formatCAD(overdueList.reduce((s, i) => s + balanceDue(i), 0))} · tap to review and send reminders
           </button>
+        )}
+
+        {reminders.length > 0 && (
+          <div className="card" style={{ padding: '10px 14px', marginBottom: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 4 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase' }}>
+                Reminders due ({reminders.length})
+              </div>
+              <Link to="/tax-settings" style={{ fontSize: 13 }}>Change timing</Link>
+            </div>
+            {reminders.map(({ inv, stage, daysLate }) => (
+              <div key={inv.id} style={{ borderTop: '1px solid var(--border)', padding: '8px 0' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                  <Link to={`/invoice/${inv.id}`} style={{ fontWeight: 600, color: 'var(--navy)', textDecoration: 'none' }}>
+                    {inv.client_company || inv.client_name}
+                  </Link>
+                  <span style={{ color: 'var(--danger)', fontWeight: 700 }}>{formatCAD(balanceDue(inv))}</span>
+                </div>
+                <div style={{ fontSize: 13, color: 'var(--muted)', margin: '2px 0 8px' }}>
+                  {inv.invoice_number} · {daysLate} day{daysLate === 1 ? '' : 's'} late · reminder {stage} of {cadence.length}
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button className="btn btn-primary" style={{ flex: 1 }} disabled={remBusy === inv.id} onClick={() => sendReminder(inv, stage)}>
+                    {remBusy === inv.id ? 'Working…' : 'Send reminder'}
+                  </button>
+                  <button className="btn btn-ghost" style={{ flex: 1 }} disabled={remBusy === inv.id} onClick={() => markPaid(inv)}>
+                    Mark paid
+                  </button>
+                </div>
+              </div>
+            ))}
+            {remMsg && (
+              <p style={{ margin: '8px 0 0', fontSize: 14, fontWeight: 600, color: remMsg.ok ? 'var(--success)' : 'var(--danger)' }}>{remMsg.text}</p>
+            )}
+          </div>
         )}
 
         {clientPrompts.map(({ client, prompt }) => (
@@ -739,4 +825,3 @@ function StatCard({ label, value, accent, warn }) {
     </div>
   )
 }
-
