@@ -9,15 +9,17 @@ import { phoneAmount } from '../lib/phoneSupport'
 import { formatCAD, todayET } from '../lib/invoiceUtils'
 import {
   fetchClients, catalogRate, phoneRatesFor, hasAllowance, allowanceLeft, isExpired, unbilledTally,
-  tallyPrompt, clientSavingsToDate, PHONE_FIRST_KEY, PHONE_NEXT_KEY,
+  tallyPrompt, clientSavingsToDate, customKey, isCustomKey, customName, PHONE_FIRST_KEY, PHONE_NEXT_KEY,
 } from '../lib/clients'
 
 const SERVICE_OPTIONS = [
   { id: PHONE_FIRST_KEY, label: 'Phone: first 15 minutes' },
   { id: PHONE_NEXT_KEY, label: 'Phone: each further 15 minutes' },
+  { id: 'custom', label: 'Custom Service (by its name on the invoice)' },
   ...[...SERVICES, ...BUSINESS_SERVICES].filter(s => s.id !== 'custom').map(s => ({ id: s.id, label: s.name })),
 ]
-const serviceLabel = key => SERVICE_OPTIONS.find(o => o.id === key)?.label || key
+// A custom service is stored by its name, so the row reads as the name Rob types on the invoice.
+const serviceLabel = key => isCustomKey(key) ? customName(key) : (SERVICE_OPTIONS.find(o => o.id === key)?.label || key)
 
 const NEW_CLIENT = { name: '', email: '', alt_emails: '', company: '', phone_tally_threshold_minutes: '', month_end_invoicing: false }
 const newRate = clientId => ({ client_id: clientId, service_key: PHONE_FIRST_KEY, standard_rate: catalogRate(PHONE_FIRST_KEY), client_rate: '', allowance_quantity: '', package_started_on: '', ends_on: '', active: true })
@@ -86,9 +88,12 @@ export default function Clients({ session }) {
     }
     if (kind === 'rate') {
       const standard = parseFloat(row.standard_rate), price = parseFloat(row.client_rate)
+      const custom = row.service_key === 'custom' || isCustomKey(row.service_key)
+      const serviceKey = custom ? customKey(isCustomKey(row.service_key) ? customName(row.service_key) : row.custom_name) : row.service_key
+      if (custom && !customName(serviceKey).trim()) return fail('Type the custom service name exactly as it appears on the invoice.')
       if (!(standard >= 0) || !(price >= 0)) return fail('Enter the standard rate and the client rate.')
       const { error } = await write('client_rates', {
-        client_id: row.client_id, service_key: row.service_key, standard_rate: standard, client_rate: price,
+        client_id: row.client_id, service_key: serviceKey, standard_rate: standard, client_rate: price,
         allowance_quantity: row.allowance_quantity === '' || row.allowance_quantity === null ? null : parseFloat(row.allowance_quantity),
         package_started_on: row.package_started_on || null, ends_on: row.ends_on || null, active: !!row.active,
         updated_at: new Date().toISOString(),
@@ -152,11 +157,15 @@ export default function Clients({ session }) {
             <h2 style={{ marginBottom: 12 }}>{row.id ? 'Edit rate' : 'Add a rate'} · {edit.client.name}</h2>
             <div className="form-group">
               <label className="form-label">Service</label>
-              <select className="form-control" value={row.service_key}
-                onChange={e => { set('service_key')(e.target.value); set('standard_rate')(catalogRate(e.target.value)) }}>
+              <select className="form-control" value={isCustomKey(row.service_key) ? 'custom' : row.service_key}
+                onChange={e => { set('service_key')(e.target.value); set('standard_rate')(e.target.value === 'custom' ? '' : catalogRate(e.target.value)) }}>
                 {SERVICE_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
               </select>
             </div>
+            {(row.service_key === 'custom' || isCustomKey(row.service_key)) && (
+              <Field label="Custom service name (as typed on the invoice)" value={isCustomKey(row.service_key) ? customName(row.service_key) : (row.custom_name || '')}
+                onChange={v => { set('custom_name')(v); set('service_key')('custom') }} />
+            )}
             <Field label="Standard rate (CAD)" type="number" inputMode="decimal" min="0" step="0.01" value={row.standard_rate} onChange={set('standard_rate')} />
             <Field label="Client rate (CAD)" type="number" inputMode="decimal" min="0" step="0.01" value={row.client_rate} onChange={set('client_rate')} />
             <Field label="Allowance quantity (optional)" type="number" inputMode="decimal" min="0" step="0.25" value={row.allowance_quantity} onChange={set('allowance_quantity')} />
@@ -219,7 +228,7 @@ export default function Clients({ session }) {
                       {isExpired(r) && <strong style={{ color: 'var(--danger)' }}> · Expired</strong>}
                     </div>
                   </div>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => open('rate', { ...r, allowance_quantity: r.allowance_quantity ?? '', package_started_on: r.package_started_on || '', ends_on: r.ends_on || '' }, client)}>Edit</button>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => open('rate', { ...r, allowance_quantity: r.allowance_quantity ?? '', package_started_on: r.package_started_on || '', ends_on: r.ends_on || '', custom_name: isCustomKey(r.service_key) ? customName(r.service_key) : '' }, client)}>Edit</button>
                 </div>
               ))}
 

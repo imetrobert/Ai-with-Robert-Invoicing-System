@@ -9,6 +9,13 @@ import { todayET } from './invoiceUtils'
 export const PHONE_FIRST_KEY = 'phone-first-block'
 export const PHONE_NEXT_KEY = 'phone-next-block'
 
+// A client rate for a Custom Service line is keyed by the name typed on the line, so one client can hold
+// a rate for each named custom service ("AI Tutoring Session") while a catalog service keeps its own id.
+export const customKey = name => 'custom:' + String(name || '').trim().toLowerCase()
+export const isCustomKey = key => String(key || '').startsWith('custom:')
+export const customName = key => String(key || '').replace(/^custom:/, '')
+export const lineKey = line => (line?.service_id === 'custom' ? customKey(line.service_name) : line?.service_id)
+
 // "The database step has not been done yet" (missing table or column), as opposed to a passing error.
 const notInstalled = e => !!e && (['42P01', '42703', '42883', 'PGRST202', 'PGRST204', 'PGRST205'].includes(e.code) || /does not exist|could not find/i.test(e.message || ''))
 
@@ -136,16 +143,22 @@ export function priceLine(line, client, invoices, lang, today = todayET()) {
     const generated = ['en', 'fr'].some(l => phoneDescription(minutes, l, line.phone_rates || {}) === line.description)
     return generated ? priced : { ...priced, description: line.description }
   }
+  const custom = line.service_id === 'custom'
+  const key = lineKey(line)
   const regular = catalogRate(line.service_id)
-  if (regular === undefined) return line
-  const rows = (client?.rates || []).filter(r => r.service_key === line.service_id)
+  if (regular === undefined && !custom) return line
+  const rows = (client?.rates || []).filter(r => r.service_key === key)
   const known = [line.auto_rate ?? regular, ...rows.map(r => r.client_rate)]
-  if (!known.some(v => Number(v) === rate)) return line
-  const row = client ? rateRow(client, line.service_id, invoices, today) : null
+  if (!custom && !known.some(v => Number(v) === rate)) return line
+  const row = client ? rateRow(client, key, invoices, today) : null
   if (row) {
-    const price = Number(row.client_rate)
-    return withStandard({ ...stripPricing(line), rate: price, auto_rate: price, standard_rate: Number(row.standard_rate) })
+    // A custom line keeps a price typed by hand. A line with no price yet, or one still at the client's
+    // standard price or already at their rate, takes the client rate.
+    if (custom && rate && ![row.standard_rate, row.client_rate, line.auto_rate].some(v => v !== undefined && v !== null && Number(v) === rate)) return line
+    const price = Number(row.client_rate), std = Number(row.standard_rate)
+    return withStandard({ ...stripPricing(line), rate: price, auto_rate: price, ...(Number.isFinite(std) ? { standard_rate: std } : {}) })
   }
+  if (custom) return line
   if (line.standard_amount === undefined && rate === regular) return line
   return { ...stripPricing(line), rate: regular }
 }

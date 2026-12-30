@@ -10,7 +10,7 @@ const src = readFileSync(new URL('../src/lib/clients.js', import.meta.url), 'utf
   .replace(/^import .*$/gm, '')
   .replace(/^export /gm, '')
 const deps = { SERVICES, BUSINESS_SERVICES, ...phone, lineAmount: savings.lineAmount, savingsOf: savings.savingsOf, todayET: () => '2030-03-10', supabase: null }
-const c = new Function(...Object.keys(deps), src + '\nreturn { findClient, clientRateFor, phoneRatesFor, priceLine, pricePhoneLine, withStandard, clientSavingsToDate, tallyPrompt, callLine, allowanceUsed }')(...Object.values(deps))
+const c = new Function(...Object.keys(deps), src + '\nreturn { findClient, clientRateFor, phoneRatesFor, priceLine, pricePhoneLine, withStandard, clientSavingsToDate, tallyPrompt, callLine, allowanceUsed, customKey, isCustomKey, customName, lineKey }')(...Object.values(deps))
 const bad = []
 const eq = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
 
@@ -63,6 +63,22 @@ eq('phone line', [ph.rate, ph.standard_amount], [25, 45])
 const logged = c.callLine({ id: 'k', call_date: today, minutes: 30, amount: 25, first_rate: 10, next_rate: 15 }, client(phoneRows), 'en')
 eq('logged call keeps its price', [c.priceLine(logged, null, [], 'en', today).rate, logged.standard_amount], [25, 45])
 eq('saved to date', c.clientSavingsToDate(client(), [{ client_id: 'c1', services: [line, ph, { rate: 5, quantity: 1 }] }, { client_id: 'c2', services: [line] }]), std * 2 - 80 + 20)
+
+// Custom Service lines: a client rate is stored by the name typed on the line, so a tutoring line can
+// carry its own rate while the catalog services keep theirs.
+const tut = c.customKey('AI Tutoring Session')
+const custom = (rate, name = 'AI Tutoring Session') => ({ service_id: 'custom', service_name: name, description: '', quantity: 2.5, people: 1, rate })
+const tutRow = rate(tut, 175, 150)
+eq('custom key', tut, 'custom:ai tutoring session')
+eq('custom row reads as its name', c.customName(tut), 'ai tutoring session')
+eq('custom line, no price yet', c.priceLine(custom(0), client([tutRow]), [], 'en', today).rate, 150)
+eq('custom line at the standard price', c.priceLine(custom(175), client([tutRow]), [], 'en', today).rate, 150)
+eq('custom line, name case and spaces', c.priceLine(custom(175, '  ai tutoring SESSION '), client([tutRow]), [], 'en', today).rate, 150)
+eq('custom line typed by hand is kept', c.priceLine(custom(200), client([tutRow]), [], 'en', today).rate, 200)
+eq('custom line, another name', c.priceLine(custom(175, 'Website setup'), client([tutRow]), [], 'en', today).rate, 175)
+eq('custom line, rate off', c.priceLine(custom(175), client([rate(tut, 175, 150, { active: false })]), [], 'en', today).rate, 175)
+eq('custom line keeps its savings note', c.priceLine(custom(175), client([tutRow]), [], 'en', today).standard_amount, 437.5)
+eq('custom line, no client', c.priceLine(custom(175), null, [], 'en', today).rate, 175)
 
 if (bad.length) { console.log('PROBLEMS:\n - ' + bad.join('\n - ')); process.exit(1) }
 console.log('OK: client rates, phone tally and savings behave as expected')

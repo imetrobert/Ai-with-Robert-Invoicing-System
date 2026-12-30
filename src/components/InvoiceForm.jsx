@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import Navbar from './Navbar'
 import { LANGS, t } from '../lib/i18n'
 import { getServices, catalogText, localizeLines, EXTRA_SERVICES } from '../lib/services'
-import { fetchClients as fetchClientBook, findClient, priceLine, pricePhoneLine, stripPricing, withStandard, callLine, unbilledTally } from '../lib/clients'
+import { fetchClients as fetchClientBook, findClient, priceLine, pricePhoneLine, stripPricing, withStandard, callLine, unbilledTally, isCustomKey, customName, lineKey, isExpired, PHONE_FIRST_KEY, PHONE_NEXT_KEY } from '../lib/clients'
 import { savingsOf, totalSavings } from '../lib/savings'
 import { fetchProfiles } from '../lib/profiles'
 import { pickProfile, taxStatus } from '../lib/issuer'
@@ -331,6 +331,14 @@ export default function InvoiceForm() {
   const historyWith = others => client ? [...history, { client_id: client.id, service_date: serviceDate, services: others }] : history
   const repriceAll = (lines, who) => lines.reduce((done, line) => [...done, priceLine(line, who, historyWith(done), language, todayET())], [])
 
+  // A client rate this line is not using, in one line, so a rate set for another name or service is visible.
+  const rateHint = item => {
+    const rows = (client?.rates || []).filter(r => r.active && !isExpired(r) && r.service_key !== PHONE_FIRST_KEY && r.service_key !== PHONE_NEXT_KEY)
+    if (!rows.length || rows.some(r => r.service_key === lineKey(item))) return ''
+    const label = k => isCustomKey(k) ? customName(k) : ([...getServices(brand), ...EXTRA_SERVICES].find(x => x.id === k)?.name || k)
+    return `${client.name} has a client rate for ${rows.map(r => `${label(r.service_key)} ${formatCAD(Number(r.client_rate))}`).join(', ')}. A line uses it when it has that service, or that name on a Custom Service line.`
+  }
+
   // A different client on the invoice: price the lines again. A saved invoice keeps its prices until
   // its email is changed, and an issued one is never repriced.
   const pricedFor = useRef(undefined)
@@ -551,8 +559,16 @@ export default function InvoiceForm() {
 
   function updateLine(idx, field, value) {
     const v = (field === 'quantity' || field === 'people' || field === 'rate') && value === '' ? 0 : value
-    setLineItems(prev => prev.map((item, i) => i !== idx ? item
-      : field === 'quantity' || field === 'people' ? withStandard({ ...item, [field]: v }) : { ...item, [field]: v }))
+    setLineItems(prev => prev.map((item, i) => {
+      if (i !== idx) return item
+      if (field === 'quantity' || field === 'people') return withStandard({ ...item, [field]: v })
+      const next = { ...item, [field]: v }
+      // A Custom Service line takes the client's rate for that name as soon as the name is typed.
+      if (field === 'service_name' && item.service_id === 'custom' && client) {
+        return priceLine(next, client, historyWith(prev.filter((_, j) => j !== idx)), language, todayET())
+      }
+      return next
+    }))
   }
 
   // Phone support: the minutes set the description (the breakdown) and the rate; quantity stays 1.
@@ -893,6 +909,10 @@ export default function InvoiceForm() {
                         <label className="form-label">{brand !== 'seniors' ? 'Service' : 'Custom Name'}</label>
                         <input className="form-control" value={item.service_name} onChange={e => updateLine(idx, 'service_name', e.target.value)} placeholder={item.service_id === 'credit' ? 'e.g. Founding client credit' : brand !== 'seniors' ? 'e.g. AI Opportunity Assessment' : 'e.g. ChatGPT Setup'} />
                       </div>
+                    )}
+
+                    {item.service_id !== 'phone-support' && rateHint(item) && (
+                      <div style={{ fontSize: 13, color: 'var(--muted)' }}>{rateHint(item)}</div>
                     )}
 
                     <div className="form-group" style={{ marginBottom: 0 }}>
