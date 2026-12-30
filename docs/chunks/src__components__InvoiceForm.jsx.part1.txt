@@ -147,7 +147,7 @@ export default function InvoiceForm() {
   const [addressLine2, setAddressLine2] = useState('')
   const [addressCity, setAddressCity] = useState('')
   const [addressPostal, setAddressPostal] = useState('')
-  const [serviceDate, setServiceDate] = useState(new Date().toISOString().split('T')[0])
+  const [serviceDate, setServiceDate] = useState(() => todayET())
   const [lineItems, setLineItems] = useState(() => [EMPTY_LINE(id ? DEFAULT_BRAND : initialBrand(searchParams))])
   const [discountType, setDiscountType] = useState('none')
   const [discountValue, setDiscountValue] = useState('')
