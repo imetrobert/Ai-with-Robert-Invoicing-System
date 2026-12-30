@@ -1,4 +1,4 @@
-[src/components/Dashboard.jsx lines 1-568; generated piece: copy FIND text from here; the change file names src/components/Dashboard.jsx]
+[src/components/Dashboard.jsx lines 1-542; generated piece: copy FIND text from here; the change file names src/components/Dashboard.jsx]
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -8,6 +8,7 @@ import { amountPaid, balanceDue, isPartlyPaid } from '../lib/payments'
 import { dueForRepeat } from '../lib/recurring'
 import { BRANDS, BRAND_LIST, brandOf } from '../lib/brands'
 import { setBrandTheme } from '../lib/brandTheme'
+import { fetchClients, tallyPrompt } from '../lib/clients'
 
 // Totals for a list of invoices (paid = collected, everything else = outstanding)
 // Collected counts partial payments too; outstanding is what is still owed (drafts included, as before).
@@ -155,6 +156,7 @@ export default function Dashboard() {
     try { const v = localStorage.getItem('dashboardBrandView'); return ['all', ...Object.keys(BRANDS)].includes(v) ? v : 'all' } catch { return 'all' }
   })
   const [sendLog, setSendLog]       = useState([])
+  const [clientPrompts, setClientPrompts] = useState([])
   const [search, setSearch]           = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [datePreset, setDatePreset]   = useState('all')
@@ -170,6 +172,8 @@ export default function Dashboard() {
     supabase.auth.getSession().then(({ data: { session } }) => setSession(session))
     fetchInvoices()
     fetchSendLog()
+    // Phone calls ready to be billed. Missing tables => no banner.
+    fetchClients().then(book => setClientPrompts(book.clients.map(c => ({ client: c, prompt: tallyPrompt(c) })).filter(x => x.prompt)))
   }, [])
 
   // Permanent send log (survives invoice deletion). Missing table => ignored.
@@ -379,6 +383,14 @@ export default function Dashboard() {
           </button>
         )}
 
+        {clientPrompts.map(({ client, prompt }) => (
+          <Link key={client.id} to={`/invoice/new?client=${client.id}`} className="alert alert-warning" style={{ display: 'block', textDecoration: 'none' }}>
+            <strong>{client.name}: {prompt.minutes} unbilled phone minutes, {formatCAD(prompt.amount)}</strong> · {prompt.reason === 'threshold' ? 'tally reached' : 'month end'} · tap to make a draft invoice
+          </Link>
+        ))}
+
+        <Link to="/clients" className="btn btn-ghost" style={{ display: 'block', textAlign: 'center', marginBottom: 10 }}>Clients, rates and phone calls</Link>
+
         {repeatList.length > 0 && (
           <div className="card" style={{ padding: '10px 14px', marginBottom: 10 }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 6 }}>Ready to repeat this month</div>
@@ -529,41 +541,3 @@ export default function Dashboard() {
                     </button>
                   ))}
                 </div>
-
-                {datePreset === 'custom' && (
-                  <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.5px', whiteSpace: 'nowrap' }}>From</label>
-                      <input
-                        type="date"
-                        className="form-control"
-                        style={{ width: 'auto', fontSize: 14, padding: '7px 10px' }}
-                        value={customFrom}
-                        max={customTo || toDateInputVal(new Date())}
-                        onChange={e => setCustomFrom(e.target.value)}
-                      />
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.5px', whiteSpace: 'nowrap' }}>To</label>
-                      <input
-                        type="date"
-                        className="form-control"
-                        style={{ width: 'auto', fontSize: 14, padding: '7px 10px' }}
-                        value={customTo}
-                        min={customFrom}
-                        max={toDateInputVal(new Date())}
-                        onChange={e => setCustomTo(e.target.value)}
-                      />
-                    </div>
-                    {(customFrom || customTo) && (
-                      <button
-                        className="btn btn-sm btn-ghost"
-                        onClick={() => { setCustomFrom(''); setCustomTo('') }}
-                        style={{ fontSize: 13, color: 'var(--muted)' }}
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>

@@ -1,11 +1,12 @@
-[src/components/InvoiceForm.jsx lines 1-524; generated piece: copy FIND text from here; the change file names src/components/InvoiceForm.jsx]
+[src/components/InvoiceForm.jsx lines 1-529; generated piece: copy FIND text from here; the change file names src/components/InvoiceForm.jsx]
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import Navbar from './Navbar'
-import { LANGS } from '../lib/i18n'
+import { LANGS, t } from '../lib/i18n'
 import { getServices, catalogText, localizeLines, EXTRA_SERVICES } from '../lib/services'
-import { phoneAmount, phoneDescription } from '../lib/phoneSupport'
+import { fetchClients as fetchClientBook, findClient, priceLine, pricePhoneLine, stripPricing, withStandard, callLine, unbilledTally } from '../lib/clients'
+import { savingsOf, totalSavings } from '../lib/savings'
 import { fetchProfiles } from '../lib/profiles'
 import { pickProfile, taxStatus } from '../lib/issuer'
 import { taxNumbersProblem } from '../lib/taxNumbers'
@@ -154,6 +155,8 @@ export default function InvoiceForm() {
   const [taxSettings, setTaxSettings] = useState(NO_TAX_SETTINGS)
   const [taxLoaded, setTaxLoaded] = useState(false)
   const [book, setBook] = useState(null)              // business profiles; null while loading
+  const [clientBook, setClientBook] = useState(null)  // clients and their rates; null while loading
+  const [loadedClientId, setLoadedClientId] = useState(null)
   const [choiceId, setChoiceId] = useState(null)      // the profile picked by hand, or the one saved on the invoice
   const [locked, setLocked] = useState(false)         // an issued invoice keeps its sender, language and numbers
   const brandTouched = useRef(false)
@@ -187,6 +190,10 @@ export default function InvoiceForm() {
       if (s.failed) setError('Could not load the tax settings. Reload the page before saving.')
       if (!id && !searchParams.get('from')) setShowNumbers(s.show)
     })
+    fetchClientBook().then(b => {
+      setClientBook(b)
+      if (b.error) setError('Could not load client rates (' + b.error + '). Reload the page before saving.')
+    })
     fetchProfiles().then(b => {
       setBook(b)
       if (b.error) setError('Could not load business profiles (' + b.error + '). Reload the page before saving.')
@@ -208,7 +215,7 @@ export default function InvoiceForm() {
   // A new invoice starts on the default profile, unless the address bar asked for a business.
   useEffect(() => {
     if (isEditing || !book || brandTouched.current) return
-    if (['brand', 'from', 'lead_name', 'lead_email', 'quote'].some(k => searchParams.get(k))) return
+    if (['brand', 'from', 'client', 'lead_name', 'lead_email', 'quote'].some(k => searchParams.get(k))) return
     const def = pickProfile(book.profiles)
     if (def) changeBrand(def.brand, false)
   }, [book])
@@ -289,6 +296,7 @@ export default function InvoiceForm() {
     if (error || !data) { navigate('/'); return }
     setBrand(brandOf(data).id)
     setChoiceId(data.profile_id || null)
+    setLoadedClientId(data.client_id || null)
     setLocked(!!(data.issuer_locked || data.emailed_at || (data.status && data.status !== 'draft')))
     setStoredNumbers({ gst: data.gst_number || '', qst: data.qst_number || '' })
     setShowNumbers(data.show_tax_numbers !== false)
@@ -315,6 +323,55 @@ export default function InvoiceForm() {
     setLoading(false)
   }
 
+  // Which client this invoice is for, and every other saved invoice (allowances are counted from them).
+  const client = findClient(clientBook?.clients, clientEmail)
+  const history = (clientBook?.invoices || []).filter(i => i.id !== id)
+  // Invoices plus the other lines on this form, so one allowance is not spent twice on the same invoice.
+  const historyWith = others => client ? [...history, { client_id: client.id, service_date: serviceDate, services: others }] : history
+  const repriceAll = (lines, who) => lines.reduce((done, line) => [...done, priceLine(line, who, historyWith(done), language, todayET())], [])
+
+  // A different client on the invoice: price the lines again. A saved invoice keeps its prices until
+  // its email is changed, and an issued one is never repriced.
+  const pricedFor = useRef(undefined)
+  useEffect(() => {
+    if (!clientBook?.available || loading) return
+    const key = client?.id || ''
+    if (pricedFor.current === key) return
+    const firstLook = pricedFor.current === undefined
+    pricedFor.current = key
+    if ((isEditing && firstLook) || locked) return
+    setLineItems(prev => repriceAll(prev, client))
+  }, [clientBook, client?.id, loading])
+
+  // Draft from the call log (#/invoice/new?client=<id>): one line per unbilled call, at its frozen price.
+  const callsApplied = useRef(false)
+  useEffect(() => {
+    const wanted = searchParams.get('client')
+    if (isEditing || callsApplied.current || !wanted || !clientBook?.available || !book) return
+    const who = clientBook.clients.find(c => c.id === wanted)
+    if (!who) return
+    callsApplied.current = true
+    brandTouched.current = true
+    supabase.from('invoices').select('*').ilike('client_email', who.email).order('created_at', { ascending: false }).limit(1).then(({ data }) => {
+      const last = data?.[0]
+      const lang = last?.language === 'fr' ? 'fr' : 'en'
+      if (last) {
+        changeBrand(brandOf(last).id, false)
+        setAddressLine1(last.address_line1 || '')
+        setAddressLine2(last.address_line2 || '')
+        setAddressCity(last.address_city || '')
+        setAddressPostal(last.address_postal || '')
+        setProvince(last.province || '')
+      }
+      setLanguage(lang)
+      setClientName(who.name)
+      setClientCompany(who.company || '')
+      setClientEmail(who.email)
+      const calls = unbilledTally(who).calls
+      if (calls.length) setLineItems(calls.map(c => ({ ...EMPTY_LINE(last ? brandOf(last).id : brand), ...callLine(c, who, lang) })))
+    })
+  }, [clientBook, book])
+
   // Duplicate (#/invoice/new?from=<id>) and the monthly copy (&repeat=1): same client, services, discount,
   // tax and notes; a new number, today's date (or the repeat date) and Draft. Payments are never copied.
   const repeatSource = useRef(null)
@@ -337,8 +394,9 @@ export default function InvoiceForm() {
     const date = isRepeat && data.repeat_next ? data.repeat_next : todayET()
     setServiceDate(date)
     setDueDate(addDays(date > todayET() ? date : todayET(), DEFAULT_TERMS_DAYS))
-    setLineItems(data.services?.length
-      ? data.services.map(s => ({ ...s, _id: Math.random().toString(36).slice(2), people: s.people || 1 }))
+    const copied = (data.services || []).filter(s => !s.phone_call_id)   // logged calls are billed once only
+    setLineItems(copied.length
+      ? copied.map(s => ({ ...s, _id: Math.random().toString(36).slice(2), people: s.people || 1 }))
       : [EMPTY_LINE(brandOf(data).id)])
     setDiscountType(data.discount_type || 'none')
     setDiscountValue(data.discount_value || '')
@@ -430,7 +488,9 @@ export default function InvoiceForm() {
     if (isEditing || lineItems.some(l => l.service_name)) return
     const usual = usualServiceLines(clientRows, brand)
     if (!usual.length) return
-    setLineItems(usual.map(u => ({ ...EMPTY_LINE(brand), ...u })))
+    const lines = usual.map(u => ({ ...EMPTY_LINE(brand), ...u }))
+    const who = findClient(clientBook?.clients, clientRows[0]?.client_email)
+    setLineItems(who ? repriceAll(lines, who) : lines)
   }
 
   function handleClientSelect(name) {
@@ -467,59 +527,4 @@ export default function InvoiceForm() {
     if (c.address_city)   setAddressCity(c.address_city)
     if (c.address_postal) setAddressPostal(c.address_postal)
     if (c.province)       setProvince(c.province)
-  }
-
-  function handleServiceSelect(idx, serviceId) {
-    // Business "Custom" (empty id or 'custom') keeps the open-ended fields blank.
-    const svc = [...getServices(brand), ...EXTRA_SERVICES].find(s => s.id === serviceId)
-    setLineItems(prev => prev.map((item, i) => {
-      if (i !== idx) return item
-      // Business "Custom": keep whatever has been typed, just mark it open-ended.
-      if (!svc && brand !== 'seniors') return { ...item, service_id: 'custom', rate: Math.max(0, item.rate || 0) }
-      return {
-        ...item, service_id: serviceId,
-        ...(svc ? catalogText(svc, language) : { service_name: '', description: '' }),
-        rate: svc?.rate || 0, quantity: 1, people: 1,
-      }
-    }))
-  }
-
-  function updateLine(idx, field, value) {
-    const v = (field === 'quantity' || field === 'people' || field === 'rate') && value === '' ? 0 : value
-    setLineItems(prev => prev.map((item, i) => i !== idx ? item : { ...item, [field]: v }))
-  }
-
-  // Phone support: the minutes set the description (the breakdown) and the rate; quantity stays 1.
-  function setCallMinutes(idx, value) {
-    const minutes = parseInt(value, 10) || 0
-    setLineItems(prev => prev.map((item, i) => i !== idx ? item
-      : { ...item, quantity: 1, rate: phoneAmount(minutes), description: phoneDescription(minutes, language) }))
-  }
-
-  function addLine() { setLineItems(prev => [...prev, EMPTY_LINE(brand)]) }
-  function removeLine(idx) {
-    if (lineItems.length === 1) return
-    setLineItems(prev => prev.filter((_, i) => i !== idx))
-  }
-
-  const chargeTax = gstEnabled && !taxMustBeOff
-  const totals = calculateTotals(lineItems, discountType, parseFloat(discountValue) || 0, chargeTax, province)
-  const taxLabel = getProvinceTaxLabel(province)
-  const taxRate = getProvinceTaxRate(province)
-
-  // Buttons under "Issued by": active profiles, plus the plain business where none is set up yet.
-  // A saved invoice only offers senders that keep its number series.
-  const activeProfiles = profiles.filter(p => p.active || p.id === profile?.id)
-  let senderOptions = [
-    ...activeProfiles.map(p => ({ profile: p, brand: p.brand })),
-    ...BRAND_LIST.filter(b => !activeProfiles.some(p => p.brand === b.id)).map(b => ({ profile: null, brand: b.id })),
-  ]
-  if (isEditing) {
-    senderOptions = activeProfiles.filter(p => p.brand === brand).map(p => ({ profile: p, brand }))
-    if (!profile || !senderOptions.length) senderOptions.unshift({ profile: null, brand })
-  }
-
-  function lineTotal(item) {
-    const people = item.service_id === 'group-workshop' ? (parseFloat(item.people) || 1) : 1
-    return people * (parseFloat(item.quantity) || 1) * (parseFloat(item.rate) || 0)
   }

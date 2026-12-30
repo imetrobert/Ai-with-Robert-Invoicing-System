@@ -1,4 +1,42 @@
-[src/components/Dashboard.jsx lines 569-730; generated piece: copy FIND text from here; the change file names src/components/Dashboard.jsx]
+[src/components/Dashboard.jsx lines 543-742; generated piece: copy FIND text from here; the change file names src/components/Dashboard.jsx]
+
+                {datePreset === 'custom' && (
+                  <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.5px', whiteSpace: 'nowrap' }}>From</label>
+                      <input
+                        type="date"
+                        className="form-control"
+                        style={{ width: 'auto', fontSize: 14, padding: '7px 10px' }}
+                        value={customFrom}
+                        max={customTo || toDateInputVal(new Date())}
+                        onChange={e => setCustomFrom(e.target.value)}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.5px', whiteSpace: 'nowrap' }}>To</label>
+                      <input
+                        type="date"
+                        className="form-control"
+                        style={{ width: 'auto', fontSize: 14, padding: '7px 10px' }}
+                        value={customTo}
+                        min={customFrom}
+                        max={toDateInputVal(new Date())}
+                        onChange={e => setCustomTo(e.target.value)}
+                      />
+                    </div>
+                    {(customFrom || customTo) && (
+                      <button
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => { setCustomFrom(''); setCustomTo('') }}
+                        style={{ fontSize: 13, color: 'var(--muted)' }}
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
 
               <div>
                 <div className="filter-section-label">Client Name</div>

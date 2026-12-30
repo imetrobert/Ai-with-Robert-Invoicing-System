@@ -1,4 +1,95 @@
-[src/components/InvoiceForm.jsx lines 956-989; generated piece: copy FIND text from here; the change file names src/components/InvoiceForm.jsx]
+[src/components/InvoiceForm.jsx lines 951-1075; generated piece: copy FIND text from here; the change file names src/components/InvoiceForm.jsx]
+
+          {/* Discount & Totals */}
+          <div className="card" style={{ marginBottom: 12 }}>
+            <div className="card-header"><h2>Discount & Totals</h2></div>
+            <div className="card-body">
+              <div className="form-group">
+                <label className="form-label">Discount</label>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                  <select className="form-control" style={{ flex: 1 }} value={discountType} onChange={e => setDiscountType(e.target.value)}>
+                    <option value="none">No Discount</option>
+                    <option value="amount">$ Fixed Amount</option>
+                    <option value="percent">% Percentage</option>
+                  </select>
+                  {discountType !== 'none' && (
+                    <NumInput value={discountValue} step="0.01" style={{ width: 100 }}
+                      onChange={e => setDiscountValue(e.target.value)} />
+                  )}
+                </div>
+              </div>
+
+              <div className="toggle-row" style={{ marginBottom: 0 }}>
+                <label className="toggle">
+                  <input type="checkbox" checked={chargeTax} disabled={taxMustBeOff} onChange={e => setGstEnabled(e.target.checked)} />
+                  <span className="toggle-slider" />
+                </label>
+                <span><strong>Include {taxLabel}{province ? ` (${taxRate}%)` : ''}</strong>{!province && ' — Select province first'}{taxMustBeOff && <div style={{ fontSize: 13, color: 'var(--muted)' }}>Off: this sender is a small supplier (not registered). Change that in Settings when you register.</div>}</span>
+              </div>
+              {chargeTax && (storedNumbers.gst || taxOnByDefault) && (
+                <div className="toggle-row" style={{ marginTop: 10, marginBottom: 0 }}>
+                  <label className="toggle">
+                    <input type="checkbox" checked={showNumbers} onChange={e => setShowNumbers(e.target.checked)} />
+                    <span className="toggle-slider" />
+                  </label>
+                  <span>Show my tax numbers on this invoice</span>
+                </div>
+              )}
+
+              <div className="form-totals">
+                <div className="form-totals-row"><span>Subtotal</span><span>{formatCAD(totals.subtotal)}</span></div>
+                {totals.discountAmount > 0 && (
+                  <div className="form-totals-row discount"><span>Discount</span><span>-{formatCAD(totals.discountAmount)}</span></div>
+                )}
+                {chargeTax && (
+                  <div className="form-totals-row"><span>{taxLabel} ({taxRate}%)</span><span>{formatCAD(totals.gstAmount)}</span></div>
+                )}
+                <div className="form-totals-row total"><span>Total Due</span><span>{formatCAD(totals.total)}</span></div>
+                {totalSavings(lineItems) > 0 && (
+                  <div className="form-totals-row discount"><span>Client savings this invoice</span><span>{formatCAD(totalSavings(lineItems))}</span></div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Notes */}
+          <div className="card" style={{ marginBottom: 16 }}>
+            <div className="card-header"><h2>Notes</h2></div>
+            <div className="card-body">
+              <div className="autocomplete-wrapper">
+                <textarea
+                  className="form-control"
+                  value={notes}
+                  onChange={e => setNotes(e.target.value)}
+                  placeholder="e.g. Referral discount applied. Thanks for your business!"
+                />
+                <NotesSuggest
+                  value={notes}
+                  suggestions={notesSuggestions}
+                  onSelect={setNotes}
+                />
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" className="btn btn-primary" style={{ width: '100%', fontSize: 16, padding: '14px' }} disabled={saving || !book || !taxLoaded || !clientBook}>
+            {saving ? 'Saving…' : isEditing ? 'Update Invoice' : 'Create Invoice'}
+          </button>
+        </form>
+      </div>
+
+      <div className="sticky-totals">
+        <div>
+          <div className="sticky-totals-label">Total Due (CAD)</div>
+          {totals.discountAmount > 0 && (
+            <div className="sticky-totals-breakdown">Subtotal {formatCAD(totals.subtotal)} · Discount -{formatCAD(totals.discountAmount)}</div>
+          )}
+        </div>
+        <div className="sticky-totals-amount">{formatCAD(totals.total)}</div>
+      </div>
+    </div>
+  )
+}
 
 function NotesSuggest({ value, suggestions, onSelect }) {
   const [show, setShow] = useState(false)

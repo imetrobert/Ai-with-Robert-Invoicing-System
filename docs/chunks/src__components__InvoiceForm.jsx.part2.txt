@@ -1,9 +1,68 @@
-[src/components/InvoiceForm.jsx lines 525-955; generated piece: copy FIND text from here; the change file names src/components/InvoiceForm.jsx]
+[src/components/InvoiceForm.jsx lines 530-950; generated piece: copy FIND text from here; the change file names src/components/InvoiceForm.jsx]
+
+  function handleServiceSelect(idx, serviceId) {
+    // Business "Custom" (empty id or 'custom') keeps the open-ended fields blank.
+    const svc = [...getServices(brand), ...EXTRA_SERVICES].find(s => s.id === serviceId)
+    setLineItems(prev => prev.map((item, i) => {
+      if (i !== idx) return item
+      const { phone_call_id, call_date, ...plain } = stripPricing(item)
+      // Business "Custom": keep whatever has been typed, just mark it open-ended.
+      if (!svc && brand !== 'seniors') return { ...plain, service_id: 'custom', rate: Math.max(0, item.rate || 0) }
+      const line = {
+        ...plain, service_id: serviceId,
+        ...(svc ? catalogText(svc, language) : { service_name: '', description: '' }),
+        rate: svc?.rate || 0, quantity: 1, people: 1,
+      }
+      return client && svc ? priceLine(line, client, historyWith(prev.filter((_, j) => j !== idx)), language, todayET()) : line
+    }))
+  }
+
+  function updateLine(idx, field, value) {
+    const v = (field === 'quantity' || field === 'people' || field === 'rate') && value === '' ? 0 : value
+    setLineItems(prev => prev.map((item, i) => i !== idx ? item
+      : field === 'quantity' || field === 'people' ? withStandard({ ...item, [field]: v }) : { ...item, [field]: v }))
+  }
+
+  // Phone support: the minutes set the description (the breakdown) and the rate; quantity stays 1.
+  function setCallMinutes(idx, value) {
+    const minutes = parseInt(value, 10) || 0
+    setLineItems(prev => prev.map((item, i) => i !== idx ? item
+      : pricePhoneLine(item, minutes, client, historyWith(prev.filter((_, j) => j !== idx)), language, todayET())))
+  }
+
+  function addLine() { setLineItems(prev => [...prev, EMPTY_LINE(brand)]) }
+  function removeLine(idx) {
+    if (lineItems.length === 1) return
+    setLineItems(prev => prev.filter((_, i) => i !== idx))
+  }
+
+  const chargeTax = gstEnabled && !taxMustBeOff
+  const totals = calculateTotals(lineItems, discountType, parseFloat(discountValue) || 0, chargeTax, province)
+  const taxLabel = getProvinceTaxLabel(province)
+  const taxRate = getProvinceTaxRate(province)
+
+  // Buttons under "Issued by": active profiles, plus the plain business where none is set up yet.
+  // A saved invoice only offers senders that keep its number series.
+  const activeProfiles = profiles.filter(p => p.active || p.id === profile?.id)
+  let senderOptions = [
+    ...activeProfiles.map(p => ({ profile: p, brand: p.brand })),
+    ...BRAND_LIST.filter(b => !activeProfiles.some(p => p.brand === b.id)).map(b => ({ profile: null, brand: b.id })),
+  ]
+  if (isEditing) {
+    senderOptions = activeProfiles.filter(p => p.brand === brand).map(p => ({ profile: p, brand }))
+    if (!profile || !senderOptions.length) senderOptions.unshift({ profile: null, brand })
+  }
+
+  function lineTotal(item) {
+    const people = item.service_id === 'group-workshop' ? (parseFloat(item.people) || 1) : 1
+    return people * (parseFloat(item.quantity) || 1) * (parseFloat(item.rate) || 0)
+  }
 
   async function handleSave(e) {
     e.preventDefault()
     if (!book || book.error || !taxLoaded) { setError('Business profiles or tax settings are not loaded yet. Reload the page and try again.'); return }
     if (!clientName.trim()) { setError('Client name is required.'); return }
+    if (!clientBook || clientBook.error) { setError('Client rates are not loaded. Reload the page and try again.'); return }
     if (lineItems.every(l => !l.service_name)) { setError('Add at least one service.'); return }
     if (lineItems.some(l => l.service_id === 'credit' && l.rate && !l.service_name.trim())) { setError('Give the credit line a label.'); return }
     if (lineItems.some(l => l.service_id === 'phone-support' && !l.rate && !l.description)) { setError('Enter the length of the phone call in minutes.'); return }
@@ -28,6 +87,7 @@
       due_date: dueDate || null,
     }
     if (book.available && !locked) payload.profile_id = profile?.id || null
+    if (clientBook.available && (client || loadedClientId)) payload.client_id = client?.id || null
     // Keep a copy of the registration numbers on invoices that charge tax. An issued invoice keeps the ones it
     // had; a draft or new one takes the sender's current numbers (never another legal entity's).
     if (chargeTax) {
@@ -56,6 +116,16 @@
     }
 
     if (result.error) { setError(result.error.message); setSaving(false); return }
+    // Mark the logged calls on this invoice as billed; calls taken off it become unbilled again.
+    if (clientBook.available) {
+      const invoiceId = isEditing ? id : result.data?.id
+      const callIds = payload.services.map(l => l.phone_call_id).filter(Boolean)
+      let free = supabase.from('phone_calls').update({ invoice_id: null }).eq('invoice_id', invoiceId)
+      if (callIds.length) free = free.not('id', 'in', `(${callIds.join(',')})`)
+      const freed = isEditing ? await free : {}
+      const billed = callIds.length ? await supabase.from('phone_calls').update({ invoice_id: invoiceId }).in('id', callIds) : {}
+      if (freed.error || billed.error) window.alert('The invoice is saved, but the call log could not be updated: ' + (freed.error || billed.error).message)
+    }
     // A monthly copy was made: the original now offers the following month.
     if (!isEditing && repeatSource.current) {
       const src = repeatSource.current
@@ -278,7 +348,10 @@
                       </div>
                     )}
 
-                    {item.service_id === 'phone-support' && (
+                    {item.phone_call_id && (
+                      <div style={{ fontSize: 14, color: 'var(--muted)' }}>From the call log, at the price set when the call was logged.</div>
+                    )}
+                    {item.service_id === 'phone-support' && !item.phone_call_id && (
                       <NumInput label="Call length (minutes)" value={parseInt(item.description, 10) || ''} min="1" step="1"
                         onChange={e => setCallMinutes(idx, e.target.value)} />
                     )}
@@ -333,6 +406,11 @@
                         <strong style={{ color: 'var(--navy)' }}>{formatCAD(lineTotal(item))}</strong>
                       </div>
                     )}
+                    {savingsOf(item) && (
+                      <div style={{ fontSize: 14, color: 'var(--success)', textAlign: 'right' }}>
+                        {t(language, 'savingsNote', { regular: formatCAD(savingsOf(item).regular, language), rate: formatCAD(savingsOf(item).charged, language), saved: formatCAD(savingsOf(item).saved, language) })}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -342,91 +420,3 @@
               </button>
             </div>
           </div>
-
-          {/* Discount & Totals */}
-          <div className="card" style={{ marginBottom: 12 }}>
-            <div className="card-header"><h2>Discount & Totals</h2></div>
-            <div className="card-body">
-              <div className="form-group">
-                <label className="form-label">Discount</label>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-                  <select className="form-control" style={{ flex: 1 }} value={discountType} onChange={e => setDiscountType(e.target.value)}>
-                    <option value="none">No Discount</option>
-                    <option value="amount">$ Fixed Amount</option>
-                    <option value="percent">% Percentage</option>
-                  </select>
-                  {discountType !== 'none' && (
-                    <NumInput value={discountValue} step="0.01" style={{ width: 100 }}
-                      onChange={e => setDiscountValue(e.target.value)} />
-                  )}
-                </div>
-              </div>
-
-              <div className="toggle-row" style={{ marginBottom: 0 }}>
-                <label className="toggle">
-                  <input type="checkbox" checked={chargeTax} disabled={taxMustBeOff} onChange={e => setGstEnabled(e.target.checked)} />
-                  <span className="toggle-slider" />
-                </label>
-                <span><strong>Include {taxLabel}{province ? ` (${taxRate}%)` : ''}</strong>{!province && ' — Select province first'}{taxMustBeOff && <div style={{ fontSize: 13, color: 'var(--muted)' }}>Off: this sender is a small supplier (not registered). Change that in Settings when you register.</div>}</span>
-              </div>
-              {chargeTax && (storedNumbers.gst || taxOnByDefault) && (
-                <div className="toggle-row" style={{ marginTop: 10, marginBottom: 0 }}>
-                  <label className="toggle">
-                    <input type="checkbox" checked={showNumbers} onChange={e => setShowNumbers(e.target.checked)} />
-                    <span className="toggle-slider" />
-                  </label>
-                  <span>Show my tax numbers on this invoice</span>
-                </div>
-              )}
-
-              <div className="form-totals">
-                <div className="form-totals-row"><span>Subtotal</span><span>{formatCAD(totals.subtotal)}</span></div>
-                {totals.discountAmount > 0 && (
-                  <div className="form-totals-row discount"><span>Discount</span><span>-{formatCAD(totals.discountAmount)}</span></div>
-                )}
-                {chargeTax && (
-                  <div className="form-totals-row"><span>{taxLabel} ({taxRate}%)</span><span>{formatCAD(totals.gstAmount)}</span></div>
-                )}
-                <div className="form-totals-row total"><span>Total Due</span><span>{formatCAD(totals.total)}</span></div>
-              </div>
-            </div>
-          </div>
-
-          {/* Notes */}
-          <div className="card" style={{ marginBottom: 16 }}>
-            <div className="card-header"><h2>Notes</h2></div>
-            <div className="card-body">
-              <div className="autocomplete-wrapper">
-                <textarea
-                  className="form-control"
-                  value={notes}
-                  onChange={e => setNotes(e.target.value)}
-                  placeholder="e.g. Referral discount applied. Thanks for your business!"
-                />
-                <NotesSuggest
-                  value={notes}
-                  suggestions={notesSuggestions}
-                  onSelect={setNotes}
-                />
-              </div>
-            </div>
-          </div>
-
-          <button type="submit" className="btn btn-primary" style={{ width: '100%', fontSize: 16, padding: '14px' }} disabled={saving || !book || !taxLoaded}>
-            {saving ? 'Saving…' : isEditing ? 'Update Invoice' : 'Create Invoice'}
-          </button>
-        </form>
-      </div>
-
-      <div className="sticky-totals">
-        <div>
-          <div className="sticky-totals-label">Total Due (CAD)</div>
-          {totals.discountAmount > 0 && (
-            <div className="sticky-totals-breakdown">Subtotal {formatCAD(totals.subtotal)} · Discount -{formatCAD(totals.discountAmount)}</div>
-          )}
-        </div>
-        <div className="sticky-totals-amount">{formatCAD(totals.total)}</div>
-      </div>
-    </div>
-  )
-}
