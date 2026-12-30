@@ -1,0 +1,1075 @@
+@@@ NEW FILE: src/components/InvoiceView.jsx
+import { useState, useEffect, Fragment } from 'react'
+import { savingsOf } from '../lib/savings'
+import { useNavigate, useParams, Link } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
+import { logEmailSend } from '../lib/emailLog'
+import Navbar from './Navbar'
+import { generateInvoicePDF } from '../lib/pdfGenerator'
+import { sendInvoiceEmail } from '../lib/emailService'
+import { brandOf, brandCssVars, CONTACT } from '../lib/brands'
+import { issuerView, taxStatus, neqPending, LEGACY_ISSUER } from '../lib/issuer'
+import { fetchIssuer, fetchProfiles } from '../lib/profiles'
+import { fetchTaxSettings } from '../lib/taxSettings'
+import { taxNumberText, invoiceTaxNumbers } from '../lib/taxNumbers'
+import IssuerHeader from './IssuerHeader'
+import { setBrandTheme } from '../lib/brandTheme'
+import { t, langOf, fmtPct } from '../lib/i18n'
+import { formatCAD, formatDate, formatDateShort, STATUS_COLORS, daysOverdue, getProvinceTaxLabel, getProvinceTaxRate, utcToETDateStr, todayET } from '../lib/invoiceUtils'
+import { amountPaid, balanceDue, isPartlyPaid, paymentsOf, withPayment, withoutPayment } from '../lib/payments'
+import { nextMonthly } from '../lib/recurring'
+import { DEFAULT_CADENCE, remindedStage } from '../lib/reminderRules.js'
+import { fetchReminderCadence, recordReminder } from '../lib/reminders'
+
+export default function InvoiceView() {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const [invoice, setInvoice] = useState(null)
+  const [session, setSession] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [pdfLoading, setPdfLoading] = useState(false)
+  const [emailLoading, setEmailLoading] = useState(false)
+  const [emailMsg, setEmailMsg] = useState(null)
+  const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [statusSaving, setStatusSaving] = useState(false)
+  const [showResendModal, setShowResendModal] = useState(false)
+  // Record a payment (partial or full)
+  const [payAmount, setPayAmount] = useState('')
+  const [payDate, setPayDate] = useState(todayET())
+  const [payMethod, setPayMethod] = useState('')
+  const [payMsg, setPayMsg] = useState(null)
+  const [issuer, setIssuer] = useState(LEGACY_ISSUER)
+  const [issuerError, setIssuerError] = useState('')
+  const [notices, setNotices] = useState({ neq: false, smallSupplier: false })
+
+  async function savePayments(next) {
+    const { error } = await supabase.from('invoices').update(next).eq('id', id)
+    if (error) { setPayMsg({ type: 'error', text: error.message }); return false }
+    setInvoice(prev => ({ ...prev, ...next }))
+    return true
+  }
+  async function addPayment() {
+    const amount = parseFloat(payAmount)
+    if (!(amount > 0)) { setPayMsg({ type: 'error', text: 'Enter the amount received.' }); return }
+    const next = withPayment(invoice, { date: payDate, amount, method: payMethod })
+    if (await savePayments(next)) {
+      setPayAmount(''); setPayMethod('')
+      const left = balanceDue({ ...invoice, ...next })
+      setPayMsg({ type: 'success', text: next.status === 'paid' ? 'Payment recorded. Fully paid: marked as Paid.' : `Payment recorded. ${formatCAD(left)} left to pay.` })
+      if (next.status === 'paid' && invoice.client_email) setShowResendModal(true)
+    }
+  }
+  async function removePayment(i) {
+    if (!window.confirm('Remove this payment?')) return
+    if (await savePayments(withoutPayment(invoice, i))) setPayMsg({ type: 'success', text: 'Payment removed.' })
+  }
+  async function toggleRepeat() {
+    const on = !invoice.repeat_monthly
+    const next = { repeat_monthly: on, repeat_next: on ? (invoice.repeat_next || nextMonthly(invoice.service_date)) : invoice.repeat_next }
+    const { error } = await supabase.from('invoices').update(next).eq('id', id)
+    if (!error) setInvoice(prev => ({ ...prev, ...next }))
+    else setPayMsg({ type: 'error', text: error.message })
+  }
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => setSession(session))
+    fetchInvoice()
+  }, [id])
+
+  async function fetchInvoice() {
+    const { data, error } = await supabase.from('invoices').select('*').eq('id', id).single()
+    if (error || !data) { navigate('/'); return }
+    setInvoice(data)
+    setBrandTheme(brandOf(data).id)
+    try { setIssuer(await fetchIssuer(data.id)) }
+    catch (e) { setIssuerError(e.message) }
+    const [book, tax] = await Promise.all([fetchProfiles(), fetchTaxSettings()])
+    if (book.available) {
+      const profile = book.profiles.find(p => p.id === data.profile_id)
+      const entity = book.entities.find(e => profile ? e.id === profile.entity_id : e.is_primary)
+      const draft = data.status === 'draft' && !data.emailed_at && !data.issuer_locked
+      setNotices({
+        neq: !!entity && neqPending(entity),
+        smallSupplier: draft && !!data.gst_enabled && !taxStatus({ entity, taxSettings: tax, brandId: brandOf(data).id }).registered,
+      })
+    }
+    setLoading(false)
+  }
+
+  // A draft that charges tax while its sender is not registered must be fixed before it goes anywhere.
+  const taxBlocked = () => {
+    if (!notices.smallSupplier || !invoice.gst_enabled) return false
+    setEmailMsg({ type: 'error', text: 'This draft charges GST/QST but you are not registered. Edit it and save once to remove the tax.' })
+    return true
+  }
+
+  async function handlePDF() {
+    if (taxBlocked()) return
+    setPdfLoading(true)
+    try { await generateInvoicePDF(invoice, await fetchIssuer(invoice.id)) }
+    catch (e) { alert('PDF failed: ' + e.message) }
+    setPdfLoading(false)
+  }
+
+  const [cadence, setCadence] = useState(DEFAULT_CADENCE)
+  useEffect(() => { fetchReminderCadence().then(setCadence) }, [])
+
+  async function handleEmail() {
+    if (!invoice.client_email) {
+      setEmailMsg({ type: 'error', text: 'No client email on this invoice. Edit it to add one.' })
+      return
+    }
+    if (taxBlocked()) return
+    setEmailLoading(true); setEmailMsg(null)
+    try {
+      await sendInvoiceEmail(invoice, { issuer: await fetchIssuer(invoice.id) })
+      logEmailSend(invoice)
+      const now = new Date().toISOString()
+      // email_log records every send (not just the latest) so the EmailJS
+      // quota tracker on the dashboard can count actual sends per cycle,
+      // not just distinct invoices.
+      const emailLog = [...(invoice.email_log || []), now]
+      // Emailing a draft sends it: mark it Sent, or overdue tracking and the reminder button never apply.
+      const sentNow = invoice.status === 'draft' ? { status: 'sent' } : {}
+      await supabase.from('invoices').update({ emailed_at: now, email_log: emailLog, ...sentNow }).eq('id', id)
+      setInvoice(prev => ({ ...prev, emailed_at: now, email_log: emailLog, ...sentNow }))
+      setEmailMsg({ type: 'success', text: `Emailed to ${invoice.client_email}!` + (sentNow.status ? ' Marked as Sent.' : '') })
+    } catch (e) {
+      const msg = e?.text || e?.message || (typeof e === 'string' ? e : JSON.stringify(e)) || 'Unknown error'
+      setEmailMsg({ type: 'error', text: 'Email failed: ' + msg })
+    }
+    setEmailLoading(false)
+  }
+
+  async function handleReminder() {
+    if (!invoice.client_email) {
+      setEmailMsg({ type: 'error', text: 'No client email on this invoice. Edit it to add one.' })
+      return
+    }
+    setEmailLoading(true); setEmailMsg(null)
+    try {
+      await sendInvoiceEmail(invoice, { reminder: true, issuer: await fetchIssuer(invoice.id) })
+      logEmailSend(invoice)
+      const now = new Date().toISOString()
+      const emailLog = [...(invoice.email_log || []), now]
+      const nextStage = Math.min(remindedStage(invoice, cadence) + 1, cadence.length)
+      const { error } = await recordReminder(id, now, emailLog, nextStage)
+      if (error) throw new Error(error)
+      setInvoice(prev => ({ ...prev, reminded_at: now, email_log: emailLog, reminder_count: nextStage }))
+      setEmailMsg({ type: 'success', text: `Reminder emailed to ${invoice.client_email}!` })
+    } catch (e) {
+      const msg = e?.text || e?.message || (typeof e === 'string' ? e : JSON.stringify(e)) || 'Unknown error'
+      setEmailMsg({ type: 'error', text: 'Reminder failed: ' + msg })
+    }
+    setEmailLoading(false)
+  }
+
+  async function handleStatusChange(newStatus) {
+    if (newStatus !== 'draft' && taxBlocked()) return
+    setStatusSaving(true)
+    const { error } = await supabase.from('invoices').update({ status: newStatus }).eq('id', id)
+    if (error) { setEmailMsg({ type: 'error', text: error.message }); setStatusSaving(false); return }
+    setInvoice(prev => ({ ...prev, status: newStatus }))
+    setStatusSaving(false)
+    if (newStatus === 'paid' && invoice.client_email) {
+      setShowResendModal(true)
+    }
+  }
+
+  async function handleDelete() {
+    setDeleting(true)
+    const { error } = await supabase.from('invoices').delete().eq('id', id)
+    if (error) { alert('Delete failed: ' + error.message); setDeleting(false); return }
+    navigate('/')
+  }
+
+  if (loading) return (
+    <div className="app-layout"><Navbar session={session} />
+      <div className="main-content" style={{ textAlign: 'center', paddingTop: 60, color: 'var(--muted)' }}>Loading…</div>
+    </div>
+  )
+
+  const sc = STATUS_COLORS[invoice.status] || STATUS_COLORS.draft
+  const services = Array.isArray(invoice.services) ? invoice.services : []
+  const taxLabel = getProvinceTaxLabel(invoice.province)
+  const taxRate = getProvinceTaxRate(invoice.province)
+  const brand = brandOf(invoice)
+  const late = daysOverdue(invoice)
+  // The document card reads like the client's copy, in the invoice's language. Buttons and tools stay English.
+  const lang = langOf(invoice)
+  const L = (k, v) => t(lang, k, v)
+  const money = v => formatCAD(v, lang)
+  const who = issuerView(issuer, brand, lang, CONTACT.email)
+  const docTaxLabel = getProvinceTaxLabel(invoice.province, lang)
+  const taxNos = taxNumberText(lang, invoiceTaxNumbers(invoice))
+
+  return (
+    <div className="app-layout">
+      <Navbar session={session} />
+      <div className="main-content invoice-view">
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
+          <Link to="/" className="btn btn-ghost btn-sm">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+            Back
+          </Link>
+          <span style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--blue)', fontSize: 14 }}>{invoice.invoice_number}</span>
+          <span className={`badge badge-${invoice.status}`}>{sc.label}</span>
+          {late > 0 && <span className="badge badge-overdue">Overdue {late} day{late !== 1 ? 's' : ''}</span>}
+          {invoice.emailed_at && (
+            <span style={{ fontSize: 14, color: 'var(--success)', display: 'flex', alignItems: 'center', gap: 4 }}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+              Emailed {formatDateShort(utcToETDateStr(invoice.emailed_at))}
+            </span>
+          )}
+          <span style={{ fontSize: 14, color: (invoice.view_count || 0) > 0 ? 'var(--blue)' : 'var(--muted)', fontWeight: 600 }}>
+            👁 {invoice.view_count || 0} invoice link click{invoice.view_count !== 1 ? 's' : ''}
+            {invoice.first_viewed_at ? ` · first clicked ${formatDateShort(utcToETDateStr(invoice.first_viewed_at))}` : ''}
+          </span>
+          <span style={{ fontSize: 14, color: (invoice.pdf_download_count || 0) > 0 ? 'var(--blue)' : 'var(--muted)', fontWeight: 600 }}>
+            ⬇ {invoice.pdf_download_count || 0} PDF download{invoice.pdf_download_count !== 1 ? 's' : ''}
+          </span>
+        </div>
+
+        <div className="invoice-actions">
+          <Link to={`/invoice/${id}/edit`} className="btn btn-ghost btn-sm">Edit</Link>
+          <Link to={`/invoice/new?from=${id}`} className="btn btn-ghost btn-sm">Duplicate</Link>
+          <button className="btn btn-primary btn-sm" onClick={handlePDF} disabled={pdfLoading}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            {pdfLoading ? 'Generating…' : 'Download PDF'}
+          </button>
+          <button className="btn btn-sm" style={{ background: '#f0fdf4', color: '#15803d', border: '1px solid #86efac' }} onClick={handleEmail} disabled={emailLoading}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+            {emailLoading ? 'Sending…' : 'Email Invoice'}
+          </button>
+          {invoice.status === 'sent' && (
+            <button className="btn btn-sm" style={{ background: '#fef2f2', color: '#b91c1c', border: '1px solid #fca5a5' }} onClick={handleReminder} disabled={emailLoading}>
+              {emailLoading ? 'Sending…' : (invoice.reminded_at ? 'Send another reminder' : 'Send reminder')}
+            </button>
+          )}
+          <button className="btn btn-danger btn-sm" onClick={() => setShowDeleteModal(true)}>Delete</button>
+        </div>
+
+        {invoice.status === 'sent' && (
+          <div style={{ fontSize: 13, color: '#64748b', margin: '-4px 0 10px' }}>
+            {remindedStage(invoice, cadence) > 0
+              ? `Reminder ${Math.min(remindedStage(invoice, cadence), cadence.length)} of ${cadence.length} · last sent ${formatDate(invoice.reminded_at)}`
+              : `${cadence.length} reminders set: first at ${cadence[0]} days past due`}
+          </div>
+        )}
+
+        {emailMsg && (
+          <div className={`alert alert-${emailMsg.type === 'success' ? 'success' : 'error'}`}>{emailMsg.text}</div>
+        )}
+
+        {issuerError && <div className="alert alert-error">{issuerError}</div>}
+        {notices.neq && <div className="alert" style={{ background: '#fef9c3', color: '#854d0e' }}>NEQ pending: only you see this. Nothing is printed for it until you enter the number in Business profiles.</div>}
+        {notices.smallSupplier && invoice.gst_enabled && <div className="alert alert-error">This draft charges GST/QST but you are not registered. Edit it and save once to remove the tax.</div>}
+
+        <div className="card" style={brandCssVars(brand)}>
+          <IssuerHeader brand={brand} who={who} heading={L('invoice')} number={invoice.invoice_number} />
+
+          <div className="card-body">
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
+              <div>
+                <div style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 4 }}>{L('billTo')}</div>
+                <div style={{ fontSize: 16, fontWeight: 700 }}>{invoice.client_company || invoice.client_name}</div>
+                {invoice.client_company && invoice.client_name && <div style={{ color: 'var(--muted)', fontSize: 14 }}>{L('attn')} {invoice.client_name}</div>}
+                {invoice.client_email && <div style={{ color: 'var(--muted)', fontSize: 14 }}>{invoice.client_email}</div>}
+                {(invoice.address_line1 || invoice.address_city) && (
+                  <div style={{ color: 'var(--muted)', fontSize: 14, marginTop: 3, lineHeight: 1.5 }}>
+                    {invoice.address_line1 && <div>{invoice.address_line1}</div>}
+                    {invoice.address_line2 && <div>{invoice.address_line2}</div>}
+                    <div>{[invoice.address_city, invoice.province, invoice.address_postal].filter(Boolean).join(', ')}</div>
+                  </div>
+                )}
+                {!invoice.address_line1 && invoice.province && <div style={{ color: 'var(--muted)', fontSize: 14 }}>{invoice.province}</div>}
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <MetaRow label={L('dateOfService')} value={formatDate(invoice.service_date, lang)} />
+                <MetaRow label={L('dateIssued')} value={formatDate(utcToETDateStr(invoice.created_at), lang)} />
+                {invoice.due_date && <MetaRow label={L('dueDate')} value={formatDate(invoice.due_date, lang)} />}
+                {invoice.reminded_at && <MetaRow label="Reminded" value={formatDate(utcToETDateStr(invoice.reminded_at))} />}
+                {invoice.emailed_at && <MetaRow label="Emailed" value={formatDate(utcToETDateStr(invoice.emailed_at))} />}
+              </div>
+            </div>
+
+            <div className="table-scroll">
+              <table className="data-table" style={{ marginBottom: 16 }}>
+                <thead>
+                  <tr>
+                    <th>{L('service')}</th>
+                    <th>{L('description')}</th>
+                    <th style={{ textAlign: 'center' }}>{L('qty')}</th>
+                    <th style={{ textAlign: 'right' }}>{L('rate')}</th>
+                    <th style={{ textAlign: 'right' }}>{L('amount')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {services.map((svc, i) => {
+                    const isWorkshop = svc.service_id === 'group-workshop'
+                    const qtyLabel = isWorkshop ? L('workshopQtyShort', { p: svc.people || 1, s: svc.quantity || 1 }) : String(svc.quantity || 1)
+                    const amount = isWorkshop
+                      ? (svc.people || 1) * (svc.quantity || 1) * (svc.rate || 0)
+                      : (svc.quantity || 1) * (svc.rate || 0)
+                    const s = savingsOf(svc)
+                    return (
+                      <Fragment key={i}>
+                      <tr>
+                        <td style={{ fontWeight: 600 }}>{svc.service_name}</td>
+                        <td style={{ color: 'var(--muted)', fontSize: 14 }}>{svc.description}</td>
+                        <td style={{ textAlign: 'center' }}>{qtyLabel}</td>
+                        <td style={{ textAlign: 'right' }}>{money(svc.rate)}</td>
+                        <td style={{ textAlign: 'right', fontWeight: 700 }}>{money(amount)}</td>
+                      </tr>
+                      {s && (
+                        <tr>
+                          <td colSpan={5} style={{ textAlign: 'right', fontSize: 13, color: 'var(--success)' }}>{L('savingsNote', { regular: money(s.regular), rate: money(s.charged), saved: money(s.saved) })}</td>
+                        </tr>
+                      )}
+                      </Fragment>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {invoice.notes && (
+                <div style={{ padding: '10px 14px', background: 'var(--bg)', borderLeft: '3px solid var(--blue)', borderRadius: 4 }}>
+                  <div style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--blue)', fontWeight: 700, marginBottom: 4 }}>{L('notes')}</div>
+                  <p style={{ fontSize: 15, color: 'var(--muted)', whiteSpace: 'pre-line' }}>{invoice.notes}</p>
+                </div>
+              )}
+              <div className="invoice-totals">
+                <div className="totals-row"><span>{L('subtotal')}</span><span>{money(invoice.subtotal || 0)}</span></div>
+                {invoice.discount_amount > 0 && (
+                  <div className="totals-row" style={{ color: 'var(--success)' }}>
+                    <span>{L('discount')} {invoice.discount_type === 'percent' ? `(${fmtPct(invoice.discount_value, lang)})` : ''}</span>
+                    <span>-{money(invoice.discount_amount)}</span>
+                  </div>
+                )}
+                {invoice.gst_enabled && (
+                  <div className="totals-row"><span>{docTaxLabel} ({fmtPct(taxRate, lang)})</span><span>{money(invoice.gst_amount || 0)}</span></div>
+                )}
+                {isPartlyPaid(invoice) ? (
+                  <>
+                    <div className="totals-row"><span>{L('invoiceTotal')}</span><span>{money(invoice.total || 0)}</span></div>
+                    <div className="totals-row" style={{ color: 'var(--success)' }}><span>{L('amountPaid')}</span><span>-{money(amountPaid(invoice))}</span></div>
+                    <div className="totals-row total"><span>{L('balanceDueCad')}</span><span>{money(balanceDue(invoice))}</span></div>
+                  </>
+                ) : (
+                  <div className="totals-row total"><span>{L('totalDueCad')}</span><span>{money(invoice.total || 0)}</span></div>
+                )}
+              </div>
+              <div style={{ marginTop: 12, textAlign: 'right', fontSize: 14, overflowWrap: 'anywhere' }}>
+                <div style={{ fontWeight: 700 }}>{L('howToPay')}</div>
+                <div>{L('payCheque')}</div>
+                <div>{L('payEtransfer')}</div>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ background: brand.accent, color: brand.navy, fontWeight: 600, textAlign: 'center', padding: '10px 16px', fontSize: 13 }}>
+            {who.legacy ? L('thanks') : L('thanksName', { name: who.name })} —{' '}
+            {invoice.gst_enabled ? L('taxAt', { label: docTaxLabel, rate: fmtPct(taxRate, lang) }) : L('taxNA')}
+            {[taxNos, !who.legacy && who.address, who.neq, who.footerNote].filter(Boolean).map((line, i) => <div key={i} style={{ marginTop: 4, fontWeight: 500 }}>{line}</div>)}
+          </div>
+        </div>
+
+        <div className="card" style={{ marginTop: 12, padding: '12px 16px' }}>
+          <div style={{ fontSize: 14, color: 'var(--muted)', fontWeight: 600, marginBottom: 8 }}>Mark as:</div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {['draft', 'sent', 'paid'].map(s => (
+              <button key={s} className={`btn btn-sm ${invoice.status === s ? 'btn-navy' : 'btn-ghost'}`}
+                style={{ flex: 1 }}
+                onClick={() => handleStatusChange(s)} disabled={statusSaving || invoice.status === s}>
+                {STATUS_COLORS[s].label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="card" style={{ marginTop: 12, padding: '12px 16px' }}>
+          <div style={{ fontSize: 14, color: 'var(--muted)', fontWeight: 600, marginBottom: 8 }}>
+            Payments received · {formatCAD(amountPaid(invoice))} of {formatCAD(invoice.total || 0)} · {formatCAD(balanceDue(invoice))} left
+          </div>
+          {paymentsOf(invoice).map((p, i) => (
+            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 15, padding: '4px 0', borderBottom: '1px solid var(--border)' }}>
+              <span>{formatDateShort(p.date)}{p.method ? ` · ${p.method}` : ''}</span>
+              <span>{formatCAD(p.amount)} <button className="btn btn-ghost btn-sm" onClick={() => removePayment(i)} aria-label="Remove this payment">✕</button></span>
+            </div>
+          ))}
+          {balanceDue(invoice) > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+              <input className="form-input" type="number" inputMode="decimal" min="0" step="0.01" placeholder={`Amount (max ${balanceDue(invoice)})`} value={payAmount} onChange={e => setPayAmount(e.target.value)} />
+              <input className="form-input" type="date" value={payDate} onChange={e => setPayDate(e.target.value)} />
+              <input className="form-input" placeholder="How (Interac, cheque…), optional" value={payMethod} onChange={e => setPayMethod(e.target.value)} />
+              <button className="btn btn-navy btn-sm" onClick={addPayment}>Record payment</button>
+            </div>
+          )}
+          {payMsg && <div className={`alert alert-${payMsg.type === 'success' ? 'success' : 'error'}`} style={{ marginTop: 8 }}>{payMsg.text}</div>}
+        </div>
+
+        <div className="card" style={{ marginTop: 12, padding: '12px 16px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+            <input type="checkbox" checked={!!invoice.repeat_monthly} onChange={toggleRepeat} />
+            Repeat monthly
+          </label>
+          <div style={{ fontSize: 14, color: 'var(--muted)', marginTop: 4 }}>
+            {invoice.repeat_monthly
+              ? `The dashboard offers next month's copy on ${formatDate(invoice.repeat_next)}. You review it before it is sent.`
+              : 'For monthly clients: the dashboard reminds you each month and makes the new draft in one tap.'}
+          </div>
+        </div>
+      </div>
+
+      {showResendModal && (
+        <div className="modal-overlay" onClick={() => setShowResendModal(false)}>
+          <div className="modal" onClick={e => e.stopPropagation()}>
+            <h3>Send Payment Confirmation?</h3>
+            <p>
+              Would you like to send <strong>{invoice.client_name}</strong> a payment confirmation email showing their invoice as <strong>PAID</strong>?
+            </p>
+            <div className="modal-actions">
+              <button className="btn btn-ghost" onClick={() => setShowResendModal(false)}>No thanks</button>
+              <button className="btn btn-primary" onClick={async () => {
+                setShowResendModal(false)
+                setEmailLoading(true)
+                setEmailMsg(null)
+                try {
+                  await sendInvoiceEmail({ ...invoice, status: 'paid' }, { issuer: await fetchIssuer(invoice.id) })
+                  logEmailSend(invoice)
+                  const now = new Date().toISOString()
+                  const emailLog = [...(invoice.email_log || []), now]
+                  await supabase.from('invoices').update({ emailed_at: now, email_log: emailLog }).eq('id', id)
+                  setInvoice(prev => ({ ...prev, emailed_at: now, email_log: emailLog }))
+                  setEmailMsg({ type: 'success', text: `Payment confirmation sent to ${invoice.client_email}!` })
+                } catch (e) {
+                  const msg = e?.text || e?.message || 'Unknown error'
+                  setEmailMsg({ type: 'error', text: 'Email failed: ' + msg })
+                }
+                setEmailLoading(false)
+              }}>
+                Yes, Send Confirmation
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDeleteModal && (
+        <div className="modal-overlay" onClick={() => setShowDeleteModal(false)}>
+          <div className="modal" onClick={e => e.stopPropagation()}>
+            <h3>Delete Invoice?</h3>
+            <p>Permanently delete <strong>{invoice.invoice_number}</strong> for <strong>{invoice.client_name}</strong>? This cannot be undone.</p>
+            <div className="modal-actions">
+              <button className="btn btn-ghost" onClick={() => setShowDeleteModal(false)}>Cancel</button>
+              <button className="btn btn-danger" onClick={handleDelete} disabled={deleting}>{deleting ? 'Deleting…' : 'Yes, Delete'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function MetaRow({ label, value }) {
+  return (
+    <div style={{ marginBottom: 4 }}>
+      <span style={{ fontSize: 12, textTransform: 'uppercase', color: 'var(--muted)', marginRight: 6 }}>{label}:</span>
+      <span style={{ fontWeight: 600, fontSize: 15 }}>{value}</span>
+    </div>
+  )
+}
+@@@ END
+@@@ NEW FILE: src/components/TaxSettings.jsx
+import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
+import Navbar from './Navbar'
+import { fetchTaxSettings, saveTaxSettings, NO_TAX_SETTINGS } from '../lib/taxSettings'
+import { cadenceText, parseCadence } from '../lib/reminderRules.js'
+import { fetchReminderCadence, saveReminderCadence } from '../lib/reminders'
+
+const SETS = [
+  { key: 'shared',   title: 'Both brands' },
+  { key: 'seniors',  title: 'AI With Robert, Seniors' },
+  { key: 'business', title: 'AI With Robert, Business' },
+]
+
+// Where the GST/HST and QST registration numbers are typed, who they apply to, and whether they print on invoices.
+export default function TaxSettings({ session }) {
+  const [loading, setLoading] = useState(true)
+  const [s, setS] = useState(NO_TAX_SETTINGS)
+  const [saving, setSaving] = useState(false)
+  const [msg, setMsg] = useState({ text: '', ok: true })
+
+  const [cadence, setCadence] = useState('3, 10, 20')
+  const [cadenceBad, setCadenceBad] = useState(false)
+  useEffect(() => {
+    fetchTaxSettings().then(v => { setS(v); setLoading(false) })
+    fetchReminderCadence().then(d => setCadence(cadenceText(d)))
+  }, [])
+
+  const setNum = (k, f) => e => setS({ ...s, nums: { ...s.nums, [k]: { ...s.nums[k], [f]: e.target.value } } })
+
+  async function save(e) {
+    e.preventDefault()
+    setSaving(true); setMsg({ text: '', ok: true })
+    const { error } = await saveTaxSettings(s)
+    if (!error) {
+      const r = await saveReminderCadence(parseCadence(cadence))
+      setSaving(false)
+      if (r.error) { setMsg({ text: 'Tax settings saved, but the reminder timing was not: ' + r.error, ok: false }); return }
+    } else {
+      setSaving(false)
+    }
+    setMsg(error ? { text: error, ok: false } : { text: 'Saved. New invoices will use these settings.', ok: true })
+  }
+
+  const shown = s.shared ? [SETS[0]] : [SETS[1], SETS[2]]
+
+  return (
+    <>
+      <Navbar session={session} />
+      <div className="container" style={{ maxWidth: 640, paddingTop: 32, paddingBottom: 64 }}>
+        <h1 style={{ fontSize: 24, fontWeight: 700, color: 'var(--navy)', margin: 0 }}>Tax settings</h1>
+        <p style={{ margin: '4px 0 20px', color: '#64748b', fontSize: 14 }}>
+          Until you turn tax on, no tax is charged and no number is printed. You can store your numbers first and turn tax on later.
+        </p>
+        <Link to="/profiles" className="btn btn-navy" style={{ display: 'block', textAlign: 'center', marginBottom: 16 }}>Business profiles, NEQ and address →</Link>
+        <Link to="/clients" className="btn btn-navy" style={{ display: 'block', textAlign: 'center', marginBottom: 16 }}>Clients, their rates and phone calls →</Link>
+        {loading ? <div className="spinner" /> : (
+          <form onSubmit={save} className="card" style={{ padding: 20 }}>
+            <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontWeight: 600, marginBottom: 12 }}>
+              <input type="checkbox" checked={s.registered} onChange={e => setS({ ...s, registered: e.target.checked })} />
+              I am registered and charge GST/QST
+            </label>
+            <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontWeight: 600, marginBottom: 16 }}>
+              <input type="checkbox" checked={s.show} onChange={e => setS({ ...s, show: e.target.checked })} />
+              Show my tax numbers on invoices (PDF, client page, email)
+            </label>
+
+            <div style={{ marginBottom: 12, fontWeight: 600 }}>Do both brands use the same numbers?</div>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+              <input type="radio" name="shared" checked={s.shared} onChange={() => setS({ ...s, shared: true })} />
+              Yes, one set of numbers for Seniors and Business
+            </label>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 16 }}>
+              <input type="radio" name="shared" checked={!s.shared} onChange={() => setS({ ...s, shared: false })} />
+              No, each brand has its own numbers
+            </label>
+
+            {shown.map(x => (
+              <div key={x.key} style={{ borderTop: '1px solid #e2e8f0', paddingTop: 12, marginBottom: 12 }}>
+                <strong>{x.title}</strong>
+                <div className="form-group">
+                  <label className="form-label">GST/HST number (CRA)</label>
+                  <input className="form-control" value={s.nums[x.key].gst} onChange={setNum(x.key, 'gst')} placeholder="123456789 RT0001" autoComplete="off" />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">QST number (Revenu Québec)</label>
+                  <input className="form-control" value={s.nums[x.key].qst} onChange={setNum(x.key, 'qst')} placeholder="1234567890 TQ0001" autoComplete="off" />
+                </div>
+              </div>
+            ))}
+
+            <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 12, marginBottom: 12 }}>
+              <strong>Payment reminders</strong>
+              <div className="form-group" style={{ marginTop: 8 }}>
+                <label className="form-label">Days past due for each reminder</label>
+                <input
+                  className="form-control"
+                  value={cadence}
+                  onChange={e => { setCadence(e.target.value); setCadenceBad(parseCadence(e.target.value).join(', ') !== e.target.value.replace(/\s+/g, ' ').trim()) }}
+                  placeholder="3, 10, 20"
+                  inputMode="numeric"
+                  autoComplete="off"
+                />
+                <div style={{ fontSize: 13, color: cadenceBad ? '#b91c1c' : '#64748b', marginTop: 4 }}>
+                  {cadenceBad
+                    ? 'Type the days as numbers separated by commas, for example 3, 10, 20. Anything else is ignored.'
+                    : `The dashboard lists an invoice when it reaches each of these days. Saving keeps: ${cadenceText(cadence)}.`}
+                </div>
+              </div>
+            </div>
+
+            <p style={{ fontSize: 15, color: '#64748b' }}>
+              With tax on, new invoices charge GST/HST (and QST in Quebec) by default. On each invoice you can still switch tax off, or hide the
+              numbers. A copy of the numbers is kept on each invoice that charges tax, so changing them here never alters invoices already made.
+              If you are registered for GST/HST only, leave QST blank. The numbers for each set stay saved when you switch between "same" and "own".
+            </p>
+            {msg.text && <p style={{ color: msg.ok ? '#15803d' : '#b91c1c', fontWeight: 600 }}>{msg.text}</p>}
+            <button className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+            <p style={{ marginTop: 16, fontSize: 15 }}><Link to="/tax-remittances">Record tax you paid to CRA / Revenu Québec →</Link></p>
+          </form>
+        )}
+      </div>
+    </>
+  )
+}
+@@@ END
+@@@ NEW FILE: supabase/schema.sql
+-- Structure of this app's tables in Supabase project ipnajvgwtjrlecbqfwrh.
+--
+-- Captured from the live database on 2026-08-03, AFTER everything in
+-- ./migrations/ had been applied. It is a snapshot of current state, not a
+-- historical baseline — run it on an empty database and you get today's
+-- structure directly, with no need to replay the migrations on top.
+--
+-- Why this file exists: none of this schema was ever in version control. It was
+-- built by hand in the Supabase SQL editor over time, and the README used to
+-- point at a `supabase-setup.sql` that has never existed in this repo. Losing
+-- the Supabase project meant rebuilding from memory.
+--
+-- Reconstructed from catalog queries (pg_attribute, pg_constraint, pg_indexes,
+-- pg_policies, pg_trigger, pg_get_functiondef, information_schema grants), not
+-- from pg_dump — an iPhone was the only tool available. Function, trigger and
+-- view bodies are verbatim; the table, grant and policy statements were written
+-- from catalog output and are faithful but not byte-identical to the originals.
+--
+-- SCOPE: this app only. The Supabase project is shared with other apps, whose
+-- tables (etf_*, job_*, profiles) are deliberately absent. `survey_responses` is
+-- also absent: surveys now live in the toolkit (imetrobert/aiwithrobert-toolkit). This file is therefore
+-- NOT a complete backup of the project.
+--
+-- Source database: PostgreSQL 17.6.
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Table
+-- ─────────────────────────────────────────────────────────────────────────────
+
+create table if not exists public.invoices (
+  id                 uuid                     not null default gen_random_uuid(),
+  invoice_number     text                     not null,
+  client_name        text                     not null,
+  client_email       text,
+  service_date       date                     not null,
+  services           jsonb                    not null default '[]'::jsonb,
+  subtotal           numeric(10,2)            not null default 0,
+  discount_type      text                              default 'none'::text,
+  discount_value     numeric(10,2)                     default 0,
+  discount_amount    numeric(10,2)                     default 0,
+  gst_enabled        boolean                           default false,
+  gst_amount         numeric(10,2)                     default 0,
+  total              numeric(10,2)            not null default 0,
+  notes              text,
+  status             text                              default 'draft'::text,
+  created_at         timestamp with time zone          default now(),
+  updated_at         timestamp with time zone          default now(),
+  emailed_at         timestamp with time zone,
+  province           text,
+  address_line1      text,
+  address_line2      text,
+  address_city       text,
+  address_postal     text,
+  -- Client-facing link code. 122 bits of randomness; the tokenized viewer at
+  -- /#/invoice/public/<view_token> resolves it through invoice_by_token below.
+  view_token         uuid                              default gen_random_uuid(),
+  view_count         integer                           default 0,
+  first_viewed_at    timestamp with time zone,
+  pdf_download_count integer                           default 0,
+  -- Every send timestamp, not just the latest, so the dashboard's EmailJS quota
+  -- tracker can count actual sends per cycle rather than distinct invoices.
+  email_log          jsonb                    not null default '[]'::jsonb,
+  -- Added 2026-11-10 (see migrations/20261110180000_add_brand_and_client_company.sql)
+  brand              text                     not null default 'seniors'::text,
+  client_company     text,
+  -- Added 2026-11-10 (see migrations/20261110190000_add_invoice_language.sql)
+  language           text                     not null default 'en'::text,
+  -- Added 2026-11-27 (see migrations/20261127120000_add_due_date_and_reminders.sql)
+  due_date           date,
+  reminded_at        timestamp with time zone,
+  -- Added 2026-12-02 (see migrations/20261202120000_payments_recurring_reminders.sql)
+  payments           jsonb                    not null default '[]'::jsonb,
+  repeat_monthly     boolean                  not null default false,
+  repeat_next        date,
+  auto_reminded_at   timestamp with time zone,
+  constraint invoices_language_check check (language in ('en', 'fr')),
+  constraint invoices_brand_check check (brand in ('seniors', 'business')),
+  constraint invoices_pkey primary key (id),
+  constraint invoices_invoice_number_key unique (invoice_number)
+);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Indexes
+-- ─────────────────────────────────────────────────────────────────────────────
+
+create index if not exists idx_invoices_client_name on public.invoices using btree (client_name);
+create index if not exists idx_invoices_created_at  on public.invoices using btree (created_at desc);
+create index if not exists idx_invoices_status      on public.invoices using btree (status);
+create index if not exists idx_invoices_brand       on public.invoices using btree (brand);
+
+-- Added 2026-08-03. InvoicePublic.jsx takes data[0] rather than .single(), so
+-- two rows sharing a token would silently render one client's invoice to
+-- another. NULL tokens on drafts are unaffected — unique permits many NULLs.
+create unique index if not exists invoices_view_token_key on public.invoices using btree (view_token);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- updated_at trigger
+-- ─────────────────────────────────────────────────────────────────────────────
+--
+-- Not SECURITY DEFINER, so the search_path hardening applied to the other
+-- functions on 2026-08-03 does not apply here — it runs as the calling user.
+
+create or replace function public.update_updated_at_column()
+ returns trigger
+ language plpgsql
+as $function$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$function$;
+
+drop trigger if exists invoices_updated_at on public.invoices;
+create trigger invoices_updated_at
+  before update on public.invoices
+  for each row execute function public.update_updated_at_column();
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Grants and row level security
+-- ─────────────────────────────────────────────────────────────────────────────
+--
+-- These table-level grants are Supabase's defaults for the public schema, not a
+-- misconfiguration: anon and authenticated hold full DML privileges on every
+-- table, and RLS is what actually gates access. Nothing anonymous can read or
+-- write public.invoices, because the only policy below requires an
+-- authenticated session and no anonymous policy exists.
+--
+-- NOTE, recorded and deliberately not acted on: the surviving policy grants
+-- access to ANY authenticated account on this shared project, not only this
+-- app's owner. That is known, is a real issue, and belongs to separate
+-- cross-app authorization work — see ../SECURITY.md.
+
+alter table public.invoices enable row level security;
+
+grant select, insert, update, delete, truncate, references, trigger
+  on table public.invoices to anon, authenticated, service_role;
+
+drop policy if exists "Authenticated users only" on public.invoices;
+create policy "Authenticated users only" on public.invoices
+  as permissive
+  for all
+  to public
+  using (auth.role() = 'authenticated'::text)
+  with check (auth.role() = 'authenticated'::text);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Client-facing view
+-- ─────────────────────────────────────────────────────────────────────────────
+--
+-- Fixes the column list a client may see. Excludes view_token, email_log,
+-- emailed_at, view_count, first_viewed_at, pdf_download_count and updated_at.
+--
+-- security_invoker = on matters: without it a view runs with its owner's rights
+-- and would read invoices with RLS bypassed, so PostgREST exposing it at
+-- /rest/v1/invoice_public_v would re-open anonymous access to every invoice.
+-- With it on, the view is subject to the caller's own RLS. invoice_by_token
+-- still works because it is SECURITY DEFINER and runs as postgres, which owns
+-- the table and is not forced under RLS.
+--
+-- The revoke is kept as well — belt and braces, not one replacing the other.
+
+create or replace view public.invoice_public_v
+with (security_invoker = on) as
+ select id,
+    invoice_number,
+    client_name,
+    client_email,
+    address_line1,
+    address_line2,
+    address_city,
+    address_postal,
+    province,
+    service_date,
+    created_at,
+    services,
+    subtotal,
+    discount_type,
+    discount_value,
+    discount_amount,
+    gst_enabled,
+    gst_amount,
+    total,
+    notes,
+    status,
+    brand,
+    client_company,
+    language,
+    due_date,
+    payments,
+    gst_number,
+    qst_number,
+    show_tax_numbers
+   from invoices;
+
+revoke all on table public.invoice_public_v from anon, authenticated, public;
+grant all on table public.invoice_public_v to service_role;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Functions
+-- ─────────────────────────────────────────────────────────────────────────────
+--
+-- All three are SECURITY DEFINER with search_path pinned to 'public', 'pg_temp'.
+-- pg_temp is listed last on purpose: when it is not listed at all, PostgreSQL
+-- searches the temporary schema FIRST for relation names.
+--
+-- All three take the token as an ARGUMENT and compare with view_token::text.
+-- That is the whole security model — RLS is evaluated per row and cannot see the
+-- token in the URL or a filter on the request, so scoping expressed as a request
+-- filter is scoping the caller can remove. See ../SECURITY.md.
+--
+-- increment_invoice_view once existed as both (token text) and (token uuid).
+-- PostgREST resolves RPC arguments by name, not type, so the call was ambiguous
+-- and click counting silently failed for two months. The uuid overload was
+-- dropped on 2026-08-03; do not recreate it.
+
+create or replace function public.increment_invoice_view(token text)
+ returns void
+ language plpgsql
+ security definer
+ set search_path to 'public', 'pg_temp'
+as $function$
+BEGIN
+  UPDATE invoices
+  SET
+    view_count = COALESCE(view_count, 0) + 1,
+    first_viewed_at = COALESCE(first_viewed_at, NOW())
+  WHERE view_token::text = token;
+END;
+$function$;
+
+create or replace function public.increment_invoice_pdf_download(token text)
+ returns void
+ language plpgsql
+ security definer
+ set search_path to 'public', 'pg_temp'
+as $function$
+BEGIN
+  UPDATE invoices
+  SET
+    pdf_download_count = COALESCE(pdf_download_count, 0) + 1
+  WHERE view_token::text = token;
+END;
+$function$;
+
+create or replace function public.invoice_by_token(token text)
+ returns setof invoice_public_v
+ language sql
+ stable
+ security definer
+ set search_path to 'public', 'pg_temp'
+as $function$
+  select v.*
+  from public.invoice_public_v v
+  where v.id in (
+    select i.id from public.invoices i where i.view_token::text = token
+  );
+$function$;
+
+revoke all on function public.invoice_by_token(text) from public;
+grant execute on function public.invoice_by_token(text) to anon, authenticated;
+
+-- Added 2026-11-10 (see migrations/20261110210000_add_email_send_log.sql)
+-- Permanent email send log for the EmailJS quota tracker. Survives invoice deletion.
+create table if not exists public.email_send_log (
+  id             bigint generated always as identity primary key,
+  sent_at        timestamptz not null default now(),
+  invoice_number text,
+  brand          text,
+  recipient      text
+);
+
+create index if not exists email_send_log_sent_at_idx on public.email_send_log (sent_at);
+
+alter table public.email_send_log enable row level security;
+
+grant select, insert on table public.email_send_log to authenticated;
+grant all on table public.email_send_log to service_role;
+grant usage, select on sequence public.email_send_log_id_seq to authenticated;
+grant all on sequence public.email_send_log_id_seq to service_role;
+
+drop policy if exists "Authenticated users only" on public.email_send_log;
+create policy "Authenticated users only" on public.email_send_log
+  as permissive
+  for all
+  to authenticated
+  using (auth.role() = 'authenticated'::text)
+  with check (auth.role() = 'authenticated'::text);
+
+-- Added 2026-12-02 (see migrations/20261202120000_payments_recurring_reminders.sql)
+-- Automatic reminder switch and delay, one row.
+create table if not exists public.invoice_settings (
+  id             int primary key default 1 check (id = 1),
+  auto_reminders boolean not null default false,
+  reminder_days  int not null default 3 check (reminder_days between 1 and 60),
+  updated_at     timestamptz not null default now()
+);
+insert into public.invoice_settings (id) values (1) on conflict (id) do nothing;
+alter table public.invoice_settings enable row level security;
+grant select, insert, update on table public.invoice_settings to authenticated;
+grant all on table public.invoice_settings to service_role;
+drop policy if exists "invoicing app only" on public.invoice_settings;
+create policy "invoicing app only" on public.invoice_settings
+  for all to authenticated
+  using (public.has_app_access('invoicing'))
+  with check (public.has_app_access('invoicing'));
+
+notify pgrst, 'reload schema';
+
+-- Added 2026-12-03 (see migrations/20261203120000_tax_settings_and_remittances.sql)
+-- Tax registration settings, tax numbers copied onto each invoice that charges tax, and tax paid to the CRA / Revenu Quebec.
+alter table public.invoice_settings add column if not exists tax_registered boolean not null default false;
+alter table public.invoice_settings add column if not exists show_tax_numbers boolean not null default true;
+alter table public.invoice_settings add column if not exists tax_shared boolean not null default true;
+alter table public.invoice_settings add column if not exists gst_number text not null default '';
+alter table public.invoice_settings add column if not exists qst_number text not null default '';
+alter table public.invoice_settings add column if not exists seniors_gst_number text not null default '';
+alter table public.invoice_settings add column if not exists seniors_qst_number text not null default '';
+alter table public.invoice_settings add column if not exists business_gst_number text not null default '';
+alter table public.invoice_settings add column if not exists business_qst_number text not null default '';
+
+-- Added 2026-12-30 (see migrations/20261230_reminder_cadence.sql)
+alter table public.invoice_settings add column if not exists reminder_cadence int[] default '{3,10,20}';
+alter table public.invoices add column if not exists reminder_count int default 0;
+alter table public.invoices add column if not exists gst_number text;
+alter table public.invoices add column if not exists qst_number text;
+alter table public.invoices add column if not exists show_tax_numbers boolean not null default true;
+create table if not exists public.tax_remittances (
+  id uuid primary key default gen_random_uuid(),
+  agency text not null check (agency in ('cra', 'rq')),
+  brand text check (brand in ('seniors', 'business')),
+  paid_on date not null,
+  amount numeric(12,2) not null check (amount >= 0),
+  period_label text, reference text, notes text,
+  created_at timestamptz not null default now()
+);
+alter table public.tax_remittances enable row level security;
+grant select, insert, update, delete on table public.tax_remittances to authenticated;
+grant all on table public.tax_remittances to service_role;
+revoke all on table public.tax_remittances from anon;   -- belt and braces: RLS already hides every row from anon
+drop policy if exists "invoicing app only" on public.tax_remittances;
+create policy "invoicing app only" on public.tax_remittances
+  for all to authenticated
+  using (public.has_app_access('invoicing'))
+  with check (public.has_app_access('invoicing'));
+
+-- ── Business expenses (migration 20261203150000_business_expenses.sql) ──
+create table if not exists public.expenses (
+  id uuid primary key default gen_random_uuid(),
+  spent_on date not null,
+  vendor text not null,
+  description text,
+  category text not null,   -- see src/lib/expenses.js CATEGORIES
+  brand text check (brand in ('seniors', 'business')),
+  amount_before_tax numeric(12,2) not null default 0,
+  gst numeric(12,2) not null default 0,
+  qst numeric(12,2) not null default 0,
+  tax_recoverable boolean not null default false,
+  business_use_pct numeric(5,2) not null default 100,
+  payment_method text, receipt_path text, notes text,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.mileage_trips (
+  id uuid primary key default gen_random_uuid(),
+  trip_on date not null, from_place text, to_place text,
+  purpose text not null, km numeric(8,1) not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.vehicle_years (
+  year int primary key, total_km numeric(9,1) not null,
+  odometer_start numeric(9,1), odometer_end numeric(9,1)
+);
+-- RLS, grants and policy "invoicing app only" on all three as in the migration; private storage bucket `receipts`.
+
+-- ── Clients, client rates and phone calls (migration 20261229_clients_and_client_rates.sql) ──
+-- Added 2026-12-29. Client names, emails and prices live only in these tables, never in the code.
+create table if not exists public.clients (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  alt_emails text[] not null default '{}',
+  name text not null,
+  company text,
+  phone_tally_threshold_minutes integer,
+  month_end_invoicing boolean not null default false,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint clients_email_key unique (email)
+);
+
+create table if not exists public.client_rates (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients(id) on delete cascade,
+  service_key text not null,
+  standard_rate numeric(10,2) not null,
+  client_rate numeric(10,2) not null,
+  allowance_quantity numeric,
+  package_started_on date,
+  ends_on date,
+  active boolean not null default true,
+  note text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint client_rates_key unique (client_id, service_key)
+);
+
+create table if not exists public.phone_calls (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients(id) on delete cascade,
+  call_date date not null,
+  minutes integer not null check (minutes > 0),
+  first_rate numeric(10,2) not null,
+  next_rate numeric(10,2) not null,
+  amount numeric(10,2) not null,
+  invoice_id uuid references public.invoices(id) on delete set null,
+  note text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists phone_calls_unbilled_idx
+  on public.phone_calls (client_id, call_date) where invoice_id is null;
+
+alter table public.client_rates add column if not exists ends_on date;
+alter table public.clients add column if not exists month_end_invoicing boolean not null default false;
+
+alter table public.invoices
+  add column if not exists client_id uuid references public.clients(id) on delete set null;
+
+alter table public.clients enable row level security;
+alter table public.client_rates enable row level security;
+alter table public.phone_calls enable row level security;
+
+grant select, insert, update, delete on table public.clients to authenticated;
+grant select, insert, update, delete on table public.client_rates to authenticated;
+grant select, insert, update, delete on table public.phone_calls to authenticated;
+grant all on table public.clients to service_role;
+grant all on table public.client_rates to service_role;
+grant all on table public.phone_calls to service_role;
+revoke all on table public.clients from anon;
+revoke all on table public.client_rates from anon;
+revoke all on table public.phone_calls from anon;
+
+drop policy if exists "Authenticated users only" on public.clients;
+drop policy if exists "invoicing app only" on public.clients;
+create policy "invoicing app only" on public.clients
+  as permissive for all to authenticated
+  using (public.has_app_access('invoicing'))
+  with check (public.has_app_access('invoicing'));
+
+drop policy if exists "Authenticated users only" on public.client_rates;
+drop policy if exists "invoicing app only" on public.client_rates;
+create policy "invoicing app only" on public.client_rates
+  as permissive for all to authenticated
+  using (public.has_app_access('invoicing'))
+  with check (public.has_app_access('invoicing'));
+
+drop policy if exists "Authenticated users only" on public.phone_calls;
+drop policy if exists "invoicing app only" on public.phone_calls;
+create policy "invoicing app only" on public.phone_calls
+  as permissive for all to authenticated
+  using (public.has_app_access('invoicing'))
+  with check (public.has_app_access('invoicing'));
+@@@ END
