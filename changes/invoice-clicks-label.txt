@@ -1,0 +1,51 @@
+Change file: the invoice click count says what it counts.
+
+The invoice screen showed an eye and "N invoice link clicks", which reads as "he saw it". It now uses a pointer icon instead of the
+eye, and the line itself says "clicks on the link, not email views", with the same words in the hover title. No number, no
+tracking and no database change: the counter still counts the public invoice page loading, and only that.
+
+
+@@@ FILE: src/components/InvoiceView.jsx
+@@@ FIND
+          {invoice.emailed_at && (
+            <span style={{ fontSize: 14, color: 'var(--success)', display: 'flex', alignItems: 'center', gap: 4 }}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+              Emailed {formatDateShort(utcToETDateStr(invoice.emailed_at))}
+            </span>
+          )}
+          <span style={{ fontSize: 14, color: (invoice.view_count || 0) > 0 ? 'var(--blue)' : 'var(--muted)', fontWeight: 600 }}>
+            👁 {invoice.view_count || 0} invoice link click{invoice.view_count !== 1 ? 's' : ''}
+            {invoice.first_viewed_at ? ` · first clicked ${formatDateShort(utcToETDateStr(invoice.first_viewed_at))}` : ''}
+          </span>
+          <span style={{ fontSize: 14, color: (invoice.pdf_download_count || 0) > 0 ? 'var(--blue)' : 'var(--muted)', fontWeight: 600 }}>
+            ⬇ {invoice.pdf_download_count || 0} PDF download{invoice.pdf_download_count !== 1 ? 's' : ''}
+          </span>
+        </div>
+
+@@@ REPLACE
+          {invoice.emailed_at && (
+            <span style={{ fontSize: 14, color: 'var(--success)', display: 'flex', alignItems: 'center', gap: 4 }}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+              Emailed {formatDateShort(utcToETDateStr(invoice.emailed_at))}
+            </span>
+          )}
+          {/* A click here is the public invoice page loading, never the email being opened: say so, and use a pointer
+              rather than an eye, which read as "seen". */}
+          <span style={{ fontSize: 14, color: (invoice.view_count || 0) > 0 ? 'var(--blue)' : 'var(--muted)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            title="Counts clicks on the invoice link, not email views">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 2v18l5.2-5.2 3.3 6.7 3-1.5-3.3-6.6L19 12z"/></svg>
+            {invoice.view_count || 0} invoice link click{invoice.view_count !== 1 ? 's' : ''}
+            <span style={{ color: 'var(--muted)', fontWeight: 400 }}>· clicks on the link, not email views</span>
+            {invoice.first_viewed_at ? <span style={{ color: 'var(--muted)', fontWeight: 400 }}>· first clicked {formatDateShort(utcToETDateStr(invoice.first_viewed_at))}</span> : null}
+          </span>
+          <span style={{ fontSize: 14, color: (invoice.pdf_download_count || 0) > 0 ? 'var(--blue)' : 'var(--muted)', fontWeight: 600 }}>
+            ⬇ {invoice.pdf_download_count || 0} PDF download{invoice.pdf_download_count !== 1 ? 's' : ''}
+          </span>
+        </div>
+
+@@@ END
+
+@@@ APPEND: docs/HISTORY.md
+
+- 2026-12-30: the invoice screen's click count now uses a pointer icon and says "clicks on the link, not email views" on the line itself (and in its hover title). The eye read as "seen". Nothing about the counter changed: it still counts the public invoice page loading.
+@@@ END
