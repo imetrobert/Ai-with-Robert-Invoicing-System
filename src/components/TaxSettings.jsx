@@ -39,6 +39,7 @@ export default function TaxSettings({ session }) {
           Until you turn tax on, no tax is charged and no number is printed. You can store your numbers first and turn tax on later.
         </p>
         <Link to="/profiles" className="btn btn-navy" style={{ display: 'block', textAlign: 'center', marginBottom: 16 }}>Business profiles, NEQ and address →</Link>
+        <Link to="/clients" className="btn btn-navy" style={{ display: 'block', textAlign: 'center', marginBottom: 16 }}>Clients, their rates and phone calls →</Link>
         {loading ? <div className="spinner" /> : (
           <form onSubmit={save} className="card" style={{ padding: 20 }}>
             <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontWeight: 600, marginBottom: 12 }}>

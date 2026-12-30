@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, Fragment } from 'react'
+import { savingsOf } from '../lib/savings'
 import { useNavigate, useParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { logEmailSend } from '../lib/emailLog'
@@ -296,14 +297,22 @@ export default function InvoiceView() {
                     const amount = isWorkshop
                       ? (svc.people || 1) * (svc.quantity || 1) * (svc.rate || 0)
                       : (svc.quantity || 1) * (svc.rate || 0)
+                    const s = savingsOf(svc)
                     return (
-                      <tr key={i}>
+                      <Fragment key={i}>
+                      <tr>
                         <td style={{ fontWeight: 600 }}>{svc.service_name}</td>
                         <td style={{ color: 'var(--muted)', fontSize: 14 }}>{svc.description}</td>
                         <td style={{ textAlign: 'center' }}>{qtyLabel}</td>
                         <td style={{ textAlign: 'right' }}>{money(svc.rate)}</td>
                         <td style={{ textAlign: 'right', fontWeight: 700 }}>{money(amount)}</td>
                       </tr>
+                      {s && (
+                        <tr>
+                          <td colSpan={5} style={{ textAlign: 'right', fontSize: 13, color: 'var(--success)' }}>{L('savingsNote', { regular: money(s.regular), rate: money(s.charged), saved: money(s.saved) })}</td>
+                        </tr>
+                      )}
+                      </Fragment>
                     )
                   })}
                 </tbody>

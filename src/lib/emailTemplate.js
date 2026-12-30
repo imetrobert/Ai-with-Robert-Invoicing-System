@@ -4,6 +4,7 @@ import { t, langOf, fmtPct } from './i18n'
 import { taxNumberText, invoiceTaxNumbers } from './taxNumbers'
 import { escapeHtml, textToHtml } from './html'
 import { amountPaid, balanceDue, isPartlyPaid } from './payments'
+import { savingsOf } from './savings'
 import { formatCAD, formatDate, getProvinceTaxLabel, getProvinceTaxRate, utcToETDateStr } from './invoiceUtils'
 
 // Builds the invoice / reminder / paid email (subject + HTML) as EmailJS template parameters.
@@ -53,6 +54,11 @@ ${reminder
     const amount = isWorkshop
       ? (svc.people || 1) * (svc.quantity || 1) * (svc.rate || 0)
       : (svc.quantity || 1) * (svc.rate || 0)
+    const s = savingsOf(svc)
+    const saving = s ? `
+    <tr>
+      <td colspan="5" style="padding:0 12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;font-size:12px;color:#15803d;">${L('savingsNote', { regular: money(s.regular), rate: money(s.charged), saved: money(s.saved) })}</td>
+    </tr>` : ''
     return `
     <tr>
       <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">${escapeHtml(svc.service_name)}</td>
@@ -60,7 +66,7 @@ ${reminder
       <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:center;">${qty}</td>
       <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:right;">${money(svc.rate || 0)}</td>
       <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">${money(amount)}</td>
-    </tr>`
+    </tr>${saving}`
   }).join('')
 
   const discountRow = discountAmount > 0 ? `

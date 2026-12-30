@@ -213,11 +213,14 @@ export function localizeLines(lines, lang) {
     const want = catalogText(svc, lang)
     const out = { ...line }
     if ([svc.name, svc.nameFr].includes(line.service_name)) out.service_name = want.service_name
+    // A logged call keeps its date in the name.
+    if (line.call_date && [svc.name, svc.nameFr].some(n => line.service_name === `${n} · ${line.call_date}`)) out.service_name = `${want.service_name} · ${line.call_date}`
     if ([svc.description, svc.descriptionFr].includes(line.description)) out.description = want.description
     if (svc.id === 'phone-support') {
       // An untouched breakdown follows the language; an edited one stays as typed.
       const minutes = parseInt(line.description, 10)
-      if ([phoneDescription(minutes, 'en'), phoneDescription(minutes, 'fr')].includes(line.description)) out.description = phoneDescription(minutes, lang)
+      const rates = line.phone_rates || {}
+      if ([phoneDescription(minutes, 'en', rates), phoneDescription(minutes, 'fr', rates)].includes(line.description)) out.description = phoneDescription(minutes, lang, rates)
     }
     return out
   })

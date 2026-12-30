@@ -7,6 +7,7 @@ import { amountPaid, balanceDue, isPartlyPaid } from '../lib/payments'
 import { dueForRepeat } from '../lib/recurring'
 import { BRANDS, BRAND_LIST, brandOf } from '../lib/brands'
 import { setBrandTheme } from '../lib/brandTheme'
+import { fetchClients, tallyPrompt } from '../lib/clients'
 
 // Totals for a list of invoices (paid = collected, everything else = outstanding)
 // Collected counts partial payments too; outstanding is what is still owed (drafts included, as before).
@@ -154,6 +155,7 @@ export default function Dashboard() {
     try { const v = localStorage.getItem('dashboardBrandView'); return ['all', ...Object.keys(BRANDS)].includes(v) ? v : 'all' } catch { return 'all' }
   })
   const [sendLog, setSendLog]       = useState([])
+  const [clientPrompts, setClientPrompts] = useState([])
   const [search, setSearch]           = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [datePreset, setDatePreset]   = useState('all')
@@ -169,6 +171,8 @@ export default function Dashboard() {
     supabase.auth.getSession().then(({ data: { session } }) => setSession(session))
     fetchInvoices()
     fetchSendLog()
+    // Phone calls ready to be billed. Missing tables => no banner.
+    fetchClients().then(book => setClientPrompts(book.clients.map(c => ({ client: c, prompt: tallyPrompt(c) })).filter(x => x.prompt)))
   }, [])
 
   // Permanent send log (survives invoice deletion). Missing table => ignored.
@@ -377,6 +381,14 @@ export default function Dashboard() {
             <strong>{overdueList.length} overdue invoice{overdueList.length !== 1 ? 's' : ''}</strong> · {formatCAD(overdueList.reduce((s, i) => s + balanceDue(i), 0))} · tap to review and send reminders
           </button>
         )}
+
+        {clientPrompts.map(({ client, prompt }) => (
+          <Link key={client.id} to={`/invoice/new?client=${client.id}`} className="alert alert-warning" style={{ display: 'block', textDecoration: 'none' }}>
+            <strong>{client.name}: {prompt.minutes} unbilled phone minutes, {formatCAD(prompt.amount)}</strong> · {prompt.reason === 'threshold' ? 'tally reached' : 'month end'} · tap to make a draft invoice
+          </Link>
+        ))}
+
+        <Link to="/clients" className="btn btn-ghost" style={{ display: 'block', textAlign: 'center', marginBottom: 10 }}>Clients, rates and phone calls</Link>
 
         {repeatList.length > 0 && (
           <div className="card" style={{ padding: '10px 14px', marginBottom: 10 }}>

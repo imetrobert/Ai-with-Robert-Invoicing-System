@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf'
 import { amountPaid, balanceDue, isPartlyPaid } from './payments'
 import autoTable from 'jspdf-autotable'
+import { savingsOf } from './savings'
 import { formatCAD, formatDate, utcToETDateStr, getProvinceTaxLabel, getProvinceTaxRate } from './invoiceUtils'
 import { t, langOf, fmtPct, pdfSafe } from './i18n'
 import { brandOf, hexToRgb, CONTACT } from './brands'
@@ -196,11 +197,13 @@ function _drawMetaAndBillTo(doc, invoice, margin, pageW, startY = 62) {
 
 function _drawServicesTable(doc, invoice, margin, startY = 96) {
   const services = Array.isArray(invoice.services) ? invoice.services : []
+  // A line with a client saving gets one extra full-width row under its amount. stripe[row] = its line number.
+  const stripe = []
   autoTable(doc, {
     startY,
     margin: { left: margin, right: margin },
     head: [[L('service'), L('description'), L('qtyPeople'), L('rate'), L('amount')]],
-    body: services.map(item => {
+    body: services.flatMap((item, n) => {
       const isWorkshop = item.service_id === 'group-workshop'
       const qtyLabel   = isWorkshop
         ? L('workshopQty', { p: item.people || 1, s: item.quantity || 1 })
@@ -208,8 +211,17 @@ function _drawServicesTable(doc, invoice, margin, startY = 96) {
       const amount = isWorkshop
         ? (item.people || 1) * (item.quantity || 1) * (item.rate || 0)
         : (item.quantity || 1) * (item.rate || 0)
-      return [item.service_name || '', item.description || '', qtyLabel, money(item.rate || 0), money(amount)]
+      const row = [item.service_name || '', item.description || '', qtyLabel, money(item.rate || 0), money(amount)]
+      const s = savingsOf(item)
+      stripe.push(n)
+      if (!s) return [row]
+      stripe.push(n)
+      const note = L('savingsNote', { regular: money(s.regular), rate: money(s.charged), saved: money(s.saved) })
+      return [row, [{ content: note, colSpan: 5, styles: { halign: 'right', fontStyle: 'normal', fontSize: 7.5, cellPadding: { top: 0, bottom: 2.5, left: 3.5, right: 3.5 } } }]]
     }),
+    didParseCell: data => {
+      if (data.section === 'body' && stripe.length > services.length) data.cell.styles.fillColor = stripe[data.row.index] % 2 === 0 ? BRAND.lightBlue : BRAND.white
+    },
     headStyles:         { fillColor: BRAND.accent, textColor: BRAND.navy, fontStyle: 'bold', fontSize: 8.5, cellPadding: 4 },
     bodyStyles:         { fontSize: 8.5, textColor: BRAND.dark, cellPadding: 3.5 },
     alternateRowStyles: { fillColor: BRAND.lightBlue },

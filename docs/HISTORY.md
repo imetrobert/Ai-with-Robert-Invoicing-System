@@ -58,3 +58,4 @@ Added Business profiles (Settings): legal entity (owner, NEQ, address, private n
 - 2026-12-27: repo map in CLAUDE.md brought up to date (business profiles, routes, bilingual catalog, database objects, phone tabs).
 - 2026-12-29: every client copy of an invoice (PDF, email, public page, on-screen) now shows a How to pay block under the totals, in the invoice's language.
 - 2026-12-29: added two quick-adds on every brand: Phone support (by the minute; price in src/lib/phoneSupport.js) and a Credit line (negative amount, own label, tax worked out on the net).
+- 2026-12-29: per-client pricing: a Clients page (#/clients) with rate rows and a phone call log, a draft invoice from unbilled calls, and a savings note on lines priced at a client rate. Needs migration 20261229_clients_and_client_rates.sql; client names, emails and prices live only in the database.

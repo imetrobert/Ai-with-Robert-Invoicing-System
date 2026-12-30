@@ -33,6 +33,7 @@ export default function Navbar({ session }) {
           <Link to="/expenses" className="nav-link nav-desktop">Expenses</Link>
           <Link to="/tax-summary" className="nav-link nav-desktop">Tax Summary</Link>
           <Link to="/profiles" className="nav-link nav-desktop">Profiles</Link>
+          <Link to="/clients" className="nav-link nav-desktop">Clients</Link>
           <Link to="/tax-settings" className="nav-link nav-desktop">Tax Settings</Link>
           <Link to="/" className="nav-link nav-desktop">Invoices</Link>
           {session?.user?.email && (

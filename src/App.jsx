@@ -10,6 +10,7 @@ import InvoicePublic from './components/InvoicePublic'
 import TaxSummary from './components/TaxSummary'
 import TaxSettings from './components/TaxSettings'
 import Profiles from './components/Profiles'
+import Clients from './components/Clients'
 import TaxRemittances from './components/TaxRemittances'
 import Expenses from './components/Expenses'
 
@@ -48,6 +49,7 @@ export default function App() {
         <Route path="/tax-summary"     element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><TaxSummary session={session} /></AccessGate> : <Navigate to="/login" replace />} />
         <Route path="/tax-settings"    element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><TaxSettings session={session} /></AccessGate> : <Navigate to="/login" replace />} />
         <Route path="/profiles"        element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><Profiles session={session} /></AccessGate> : <Navigate to="/login" replace />} />
+        <Route path="/clients"         element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><Clients session={session} /></AccessGate> : <Navigate to="/login" replace />} />
         <Route path="/expenses" element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><Expenses session={session} /></AccessGate> : <Navigate to="/login" replace />} />
         <Route path="/tax-remittances" element={session ? <AccessGate session={session} app="invoicing" title="Invoicing"><TaxRemittances session={session} /></AccessGate> : <Navigate to="/login" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />

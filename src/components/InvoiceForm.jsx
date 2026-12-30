@@ -2,9 +2,10 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import Navbar from './Navbar'
-import { LANGS } from '../lib/i18n'
+import { LANGS, t } from '../lib/i18n'
 import { getServices, catalogText, localizeLines, EXTRA_SERVICES } from '../lib/services'
-import { phoneAmount, phoneDescription } from '../lib/phoneSupport'
+import { fetchClients as fetchClientBook, findClient, priceLine, pricePhoneLine, stripPricing, withStandard, callLine, unbilledTally } from '../lib/clients'
+import { savingsOf, totalSavings } from '../lib/savings'
 import { fetchProfiles } from '../lib/profiles'
 import { pickProfile, taxStatus } from '../lib/issuer'
 import { taxNumbersProblem } from '../lib/taxNumbers'
@@ -153,6 +154,8 @@ export default function InvoiceForm() {
   const [taxSettings, setTaxSettings] = useState(NO_TAX_SETTINGS)
   const [taxLoaded, setTaxLoaded] = useState(false)
   const [book, setBook] = useState(null)              // business profiles; null while loading
+  const [clientBook, setClientBook] = useState(null)  // clients and their rates; null while loading
+  const [loadedClientId, setLoadedClientId] = useState(null)
   const [choiceId, setChoiceId] = useState(null)      // the profile picked by hand, or the one saved on the invoice
   const [locked, setLocked] = useState(false)         // an issued invoice keeps its sender, language and numbers
   const brandTouched = useRef(false)
@@ -186,6 +189,10 @@ export default function InvoiceForm() {
       if (s.failed) setError('Could not load the tax settings. Reload the page before saving.')
       if (!id && !searchParams.get('from')) setShowNumbers(s.show)
     })
+    fetchClientBook().then(b => {
+      setClientBook(b)
+      if (b.error) setError('Could not load client rates (' + b.error + '). Reload the page before saving.')
+    })
     fetchProfiles().then(b => {
       setBook(b)
       if (b.error) setError('Could not load business profiles (' + b.error + '). Reload the page before saving.')
@@ -207,7 +214,7 @@ export default function InvoiceForm() {
   // A new invoice starts on the default profile, unless the address bar asked for a business.
   useEffect(() => {
     if (isEditing || !book || brandTouched.current) return
-    if (['brand', 'from', 'lead_name', 'lead_email', 'quote'].some(k => searchParams.get(k))) return
+    if (['brand', 'from', 'client', 'lead_name', 'lead_email', 'quote'].some(k => searchParams.get(k))) return
     const def = pickProfile(book.profiles)
     if (def) changeBrand(def.brand, false)
   }, [book])
@@ -288,6 +295,7 @@ export default function InvoiceForm() {
     if (error || !data) { navigate('/'); return }
     setBrand(brandOf(data).id)
     setChoiceId(data.profile_id || null)
+    setLoadedClientId(data.client_id || null)
     setLocked(!!(data.issuer_locked || data.emailed_at || (data.status && data.status !== 'draft')))
     setStoredNumbers({ gst: data.gst_number || '', qst: data.qst_number || '' })
     setShowNumbers(data.show_tax_numbers !== false)
@@ -314,6 +322,55 @@ export default function InvoiceForm() {
     setLoading(false)
   }
 
+  // Which client this invoice is for, and every other saved invoice (allowances are counted from them).
+  const client = findClient(clientBook?.clients, clientEmail)
+  const history = (clientBook?.invoices || []).filter(i => i.id !== id)
+  // Invoices plus the other lines on this form, so one allowance is not spent twice on the same invoice.
+  const historyWith = others => client ? [...history, { client_id: client.id, service_date: serviceDate, services: others }] : history
+  const repriceAll = (lines, who) => lines.reduce((done, line) => [...done, priceLine(line, who, historyWith(done), language, todayET())], [])
+
+  // A different client on the invoice: price the lines again. A saved invoice keeps its prices until
+  // its email is changed, and an issued one is never repriced.
+  const pricedFor = useRef(undefined)
+  useEffect(() => {
+    if (!clientBook?.available || loading) return
+    const key = client?.id || ''
+    if (pricedFor.current === key) return
+    const firstLook = pricedFor.current === undefined
+    pricedFor.current = key
+    if ((isEditing && firstLook) || locked) return
+    setLineItems(prev => repriceAll(prev, client))
+  }, [clientBook, client?.id, loading])
+
+  // Draft from the call log (#/invoice/new?client=<id>): one line per unbilled call, at its frozen price.
+  const callsApplied = useRef(false)
+  useEffect(() => {
+    const wanted = searchParams.get('client')
+    if (isEditing || callsApplied.current || !wanted || !clientBook?.available || !book) return
+    const who = clientBook.clients.find(c => c.id === wanted)
+    if (!who) return
+    callsApplied.current = true
+    brandTouched.current = true
+    supabase.from('invoices').select('*').ilike('client_email', who.email).order('created_at', { ascending: false }).limit(1).then(({ data }) => {
+      const last = data?.[0]
+      const lang = last?.language === 'fr' ? 'fr' : 'en'
+      if (last) {
+        changeBrand(brandOf(last).id, false)
+        setAddressLine1(last.address_line1 || '')
+        setAddressLine2(last.address_line2 || '')
+        setAddressCity(last.address_city || '')
+        setAddressPostal(last.address_postal || '')
+        setProvince(last.province || '')
+      }
+      setLanguage(lang)
+      setClientName(who.name)
+      setClientCompany(who.company || '')
+      setClientEmail(who.email)
+      const calls = unbilledTally(who).calls
+      if (calls.length) setLineItems(calls.map(c => ({ ...EMPTY_LINE(last ? brandOf(last).id : brand), ...callLine(c, who, lang) })))
+    })
+  }, [clientBook, book])
+
   // Duplicate (#/invoice/new?from=<id>) and the monthly copy (&repeat=1): same client, services, discount,
   // tax and notes; a new number, today's date (or the repeat date) and Draft. Payments are never copied.
   const repeatSource = useRef(null)
@@ -336,8 +393,9 @@ export default function InvoiceForm() {
     const date = isRepeat && data.repeat_next ? data.repeat_next : todayET()
     setServiceDate(date)
     setDueDate(addDays(date > todayET() ? date : todayET(), DEFAULT_TERMS_DAYS))
-    setLineItems(data.services?.length
-      ? data.services.map(s => ({ ...s, _id: Math.random().toString(36).slice(2), people: s.people || 1 }))
+    const copied = (data.services || []).filter(s => !s.phone_call_id)   // logged calls are billed once only
+    setLineItems(copied.length
+      ? copied.map(s => ({ ...s, _id: Math.random().toString(36).slice(2), people: s.people || 1 }))
       : [EMPTY_LINE(brandOf(data).id)])
     setDiscountType(data.discount_type || 'none')
     setDiscountValue(data.discount_value || '')
@@ -429,7 +487,9 @@ export default function InvoiceForm() {
     if (isEditing || lineItems.some(l => l.service_name)) return
     const usual = usualServiceLines(clientRows, brand)
     if (!usual.length) return
-    setLineItems(usual.map(u => ({ ...EMPTY_LINE(brand), ...u })))
+    const lines = usual.map(u => ({ ...EMPTY_LINE(brand), ...u }))
+    const who = findClient(clientBook?.clients, clientRows[0]?.client_email)
+    setLineItems(who ? repriceAll(lines, who) : lines)
   }
 
   function handleClientSelect(name) {
@@ -473,26 +533,29 @@ export default function InvoiceForm() {
     const svc = [...getServices(brand), ...EXTRA_SERVICES].find(s => s.id === serviceId)
     setLineItems(prev => prev.map((item, i) => {
       if (i !== idx) return item
+      const { phone_call_id, call_date, ...plain } = stripPricing(item)
       // Business "Custom": keep whatever has been typed, just mark it open-ended.
-      if (!svc && brand !== 'seniors') return { ...item, service_id: 'custom', rate: Math.max(0, item.rate || 0) }
-      return {
-        ...item, service_id: serviceId,
+      if (!svc && brand !== 'seniors') return { ...plain, service_id: 'custom', rate: Math.max(0, item.rate || 0) }
+      const line = {
+        ...plain, service_id: serviceId,
         ...(svc ? catalogText(svc, language) : { service_name: '', description: '' }),
         rate: svc?.rate || 0, quantity: 1, people: 1,
       }
+      return client && svc ? priceLine(line, client, historyWith(prev.filter((_, j) => j !== idx)), language, todayET()) : line
     }))
   }
 
   function updateLine(idx, field, value) {
     const v = (field === 'quantity' || field === 'people' || field === 'rate') && value === '' ? 0 : value
-    setLineItems(prev => prev.map((item, i) => i !== idx ? item : { ...item, [field]: v }))
+    setLineItems(prev => prev.map((item, i) => i !== idx ? item
+      : field === 'quantity' || field === 'people' ? withStandard({ ...item, [field]: v }) : { ...item, [field]: v }))
   }
 
   // Phone support: the minutes set the description (the breakdown) and the rate; quantity stays 1.
   function setCallMinutes(idx, value) {
     const minutes = parseInt(value, 10) || 0
     setLineItems(prev => prev.map((item, i) => i !== idx ? item
-      : { ...item, quantity: 1, rate: phoneAmount(minutes), description: phoneDescription(minutes, language) }))
+      : pricePhoneLine(item, minutes, client, historyWith(prev.filter((_, j) => j !== idx)), language, todayET())))
   }
 
   function addLine() { setLineItems(prev => [...prev, EMPTY_LINE(brand)]) }
@@ -527,6 +590,7 @@ export default function InvoiceForm() {
     e.preventDefault()
     if (!book || book.error || !taxLoaded) { setError('Business profiles or tax settings are not loaded yet. Reload the page and try again.'); return }
     if (!clientName.trim()) { setError('Client name is required.'); return }
+    if (!clientBook || clientBook.error) { setError('Client rates are not loaded. Reload the page and try again.'); return }
     if (lineItems.every(l => !l.service_name)) { setError('Add at least one service.'); return }
     if (lineItems.some(l => l.service_id === 'credit' && l.rate && !l.service_name.trim())) { setError('Give the credit line a label.'); return }
     if (lineItems.some(l => l.service_id === 'phone-support' && !l.rate && !l.description)) { setError('Enter the length of the phone call in minutes.'); return }
@@ -551,6 +615,7 @@ export default function InvoiceForm() {
       due_date: dueDate || null,
     }
     if (book.available && !locked) payload.profile_id = profile?.id || null
+    if (clientBook.available && (client || loadedClientId)) payload.client_id = client?.id || null
     // Keep a copy of the registration numbers on invoices that charge tax. An issued invoice keeps the ones it
     // had; a draft or new one takes the sender's current numbers (never another legal entity's).
     if (chargeTax) {
@@ -579,6 +644,16 @@ export default function InvoiceForm() {
     }
 
     if (result.error) { setError(result.error.message); setSaving(false); return }
+    // Mark the logged calls on this invoice as billed; calls taken off it become unbilled again.
+    if (clientBook.available) {
+      const invoiceId = isEditing ? id : result.data?.id
+      const callIds = payload.services.map(l => l.phone_call_id).filter(Boolean)
+      let free = supabase.from('phone_calls').update({ invoice_id: null }).eq('invoice_id', invoiceId)
+      if (callIds.length) free = free.not('id', 'in', `(${callIds.join(',')})`)
+      const freed = isEditing ? await free : {}
+      const billed = callIds.length ? await supabase.from('phone_calls').update({ invoice_id: invoiceId }).in('id', callIds) : {}
+      if (freed.error || billed.error) window.alert('The invoice is saved, but the call log could not be updated: ' + (freed.error || billed.error).message)
+    }
     // A monthly copy was made: the original now offers the following month.
     if (!isEditing && repeatSource.current) {
       const src = repeatSource.current
@@ -801,7 +876,10 @@ export default function InvoiceForm() {
                       </div>
                     )}
 
-                    {item.service_id === 'phone-support' && (
+                    {item.phone_call_id && (
+                      <div style={{ fontSize: 14, color: 'var(--muted)' }}>From the call log, at the price set when the call was logged.</div>
+                    )}
+                    {item.service_id === 'phone-support' && !item.phone_call_id && (
                       <NumInput label="Call length (minutes)" value={parseInt(item.description, 10) || ''} min="1" step="1"
                         onChange={e => setCallMinutes(idx, e.target.value)} />
                     )}
@@ -854,6 +932,11 @@ export default function InvoiceForm() {
                           ? `${item.people || 1} × ${item.quantity || 1} × ${formatCAD(item.rate || 0)} = `
                           : `${item.quantity || 1} × ${formatCAD(item.rate || 0)} = `}
                         <strong style={{ color: 'var(--navy)' }}>{formatCAD(lineTotal(item))}</strong>
+                      </div>
+                    )}
+                    {savingsOf(item) && (
+                      <div style={{ fontSize: 14, color: 'var(--success)', textAlign: 'right' }}>
+                        {t(language, 'savingsNote', { regular: formatCAD(savingsOf(item).regular, language), rate: formatCAD(savingsOf(item).charged, language), saved: formatCAD(savingsOf(item).saved, language) })}
                       </div>
                     )}
                   </div>
@@ -911,6 +994,9 @@ export default function InvoiceForm() {
                   <div className="form-totals-row"><span>{taxLabel} ({taxRate}%)</span><span>{formatCAD(totals.gstAmount)}</span></div>
                 )}
                 <div className="form-totals-row total"><span>Total Due</span><span>{formatCAD(totals.total)}</span></div>
+                {totalSavings(lineItems) > 0 && (
+                  <div className="form-totals-row discount"><span>Client savings this invoice</span><span>{formatCAD(totalSavings(lineItems))}</span></div>
+                )}
               </div>
             </div>
           </div>
@@ -935,7 +1021,7 @@ export default function InvoiceForm() {
             </div>
           </div>
 
-          <button type="submit" className="btn btn-primary" style={{ width: '100%', fontSize: 16, padding: '14px' }} disabled={saving || !book || !taxLoaded}>
+          <button type="submit" className="btn btn-primary" style={{ width: '100%', fontSize: 16, padding: '14px' }} disabled={saving || !book || !taxLoaded || !clientBook}>
             {saving ? 'Saving…' : isEditing ? 'Update Invoice' : 'Create Invoice'}
           </button>
         </form>
