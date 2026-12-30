@@ -409,6 +409,7 @@ create table if not exists public.phone_calls (
   call_date date not null,
   minutes integer not null check (minutes > 0),
   first_rate numeric(10,2) not null,
+  second_rate numeric(10,2),          -- the second block on its own; null on calls logged before 2026-12-30
   next_rate numeric(10,2) not null,
   amount numeric(10,2) not null,
   invoice_id uuid references public.invoices(id) on delete set null,

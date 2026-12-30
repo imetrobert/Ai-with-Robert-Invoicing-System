@@ -9,11 +9,12 @@ import { phoneAmount } from '../lib/phoneSupport'
 import { formatCAD, todayET } from '../lib/invoiceUtils'
 import {
   fetchClients, catalogRate, phoneRatesFor, hasAllowance, allowanceLeft, isExpired, unbilledTally,
-  tallyPrompt, clientSavingsToDate, customKey, isCustomKey, customName, PHONE_FIRST_KEY, PHONE_NEXT_KEY,
+  tallyPrompt, clientSavingsToDate, customKey, isCustomKey, customName, PHONE_FIRST_KEY, PHONE_SECOND_KEY, PHONE_NEXT_KEY,
 } from '../lib/clients'
 
 const SERVICE_OPTIONS = [
   { id: PHONE_FIRST_KEY, label: 'Phone: first 15 minutes' },
+  { id: PHONE_SECOND_KEY, label: 'Phone: second 15 minutes' },
   { id: PHONE_NEXT_KEY, label: 'Phone: each further 15 minutes' },
   { id: 'custom', label: 'Custom Service (by its name on the invoice)' },
   ...[...SERVICES, ...BUSINESS_SERVICES].filter(s => s.id !== 'custom').map(s => ({ id: s.id, label: s.name })),
@@ -104,8 +105,9 @@ export default function Clients({ session }) {
     if (!(minutes > 0) || !row.call_date) return fail('Enter the date and the minutes.')
     const rates = phoneRatesFor(client, book.invoices, row.call_date)
     const first_rate = rates.first ?? catalogRate(PHONE_FIRST_KEY), next_rate = rates.next ?? catalogRate(PHONE_NEXT_KEY)
+    const second_rate = rates.second ?? null
     const { error } = await supabase.from('phone_calls').insert([{
-      client_id: client.id, call_date: row.call_date, minutes, first_rate, next_rate,
+      client_id: client.id, call_date: row.call_date, minutes, first_rate, next_rate, second_rate,
       amount: phoneAmount(minutes, rates), note: (row.note || '').trim() || null,
     }])
     const tally = unbilledTally(client)

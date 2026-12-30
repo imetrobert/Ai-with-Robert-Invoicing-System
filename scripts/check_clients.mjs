@@ -12,6 +12,7 @@ const src = readFileSync(new URL('../src/lib/clients.js', import.meta.url), 'utf
 const deps = { SERVICES, BUSINESS_SERVICES, ...phone, lineAmount: savings.lineAmount, savingsOf: savings.savingsOf, todayET: () => '2030-03-10', supabase: null }
 const c = new Function(...Object.keys(deps), src + '\nreturn { findClient, clientRateFor, phoneRatesFor, priceLine, pricePhoneLine, withStandard, clientSavingsToDate, tallyPrompt, callLine, allowanceUsed, customKey, isCustomKey, customName, lineKey }')(...Object.values(deps))
 const bad = []
+const chk = (name, ok) => { if (!ok) bad.push(name) }
 const eq = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
 
 const rate = (service_key, standard_rate, client_rate, more = {}) => ({ service_key, standard_rate, client_rate, allowance_quantity: null, package_started_on: null, ends_on: null, active: true, ...more })
@@ -79,6 +80,25 @@ eq('custom line, another name', c.priceLine(custom(175, 'Website setup'), client
 eq('custom line, rate off', c.priceLine(custom(175), client([rate(tut, 175, 150, { active: false })]), [], 'en', today).rate, 175)
 eq('custom line keeps its savings note', c.priceLine(custom(175), client([tutRow]), [], 'en', today).standard_amount, 437.5)
 eq('custom line, no client', c.priceLine(custom(175), null, [], 'en', today).rate, 175)
+
+// A third phone tier: first block, second block, then every block after that.
+const ladder = { first: 15, second: 15, next: 20 }
+eq('three tiers 15 min', phone.phoneAmount(15, ladder), 15)
+eq('three tiers 30 min', phone.phoneAmount(30, ladder), 30)
+eq('three tiers 45 min', phone.phoneAmount(45, ladder), 50)
+eq('three tiers 60 min', phone.phoneAmount(60, ladder), 70)
+eq('three tiers 4 h cap', phone.phoneAmount(240, ladder), 310)
+eq('three tiers over the cap', phone.phoneAmount(300, ladder), 310)
+chk('second block named', phone.phoneDescription(30, 'en', ladder).includes('second 15 at $15'))
+chk('third block named', phone.phoneDescription(45, 'en', ladder).includes('$20 per 15 minutes started'))
+eq('two tiers unchanged at an hour', phone.phoneAmount(60, { first: 15, next: 15 }), 60)
+eq('catalog default unchanged', phone.phoneAmount(240), 395)
+const secondRow = rate('phone-second-block', 25, 15)
+eq('second block rate read', c.phoneRatesFor(client([rate('phone-first-block', 20, 15), secondRow, rate('phone-next-block', 25, 20)]), [], today), { first: 15, second: 15, next: 20 })
+const logged3 = c.callLine({ id: 'k3', call_date: today, minutes: 60, amount: 70, first_rate: 15, second_rate: 15, next_rate: 20 }, client([rate('phone-first-block', 20, 15), secondRow, rate('phone-next-block', 25, 20)]), 'en')
+eq('logged three-tier call amount', logged3.rate, 70)
+chk('logged three-tier call describes the second block', logged3.description.includes('second 15 at $15'))
+eq('logged three-tier call shows the standard', logged3.standard_amount, 95)
 
 if (bad.length) { console.log('PROBLEMS:\n - ' + bad.join('\n - ')); process.exit(1) }
 console.log('OK: client rates, phone tally and savings behave as expected')

@@ -2,11 +2,12 @@
 // Client names, emails and prices live only in the database. Tested by scripts/check_clients.mjs.
 import { supabase } from './supabase'
 import { SERVICES, BUSINESS_SERVICES } from './services.js'
-import { phoneAmount, phoneDescription, PHONE_FIRST, PHONE_NEXT } from './phoneSupport.js'
+import { phoneAmount, phoneDescription, PHONE_FIRST, PHONE_SECOND, PHONE_NEXT } from './phoneSupport.js'
 import { lineAmount, savingsOf } from './savings.js'
 import { todayET } from './invoiceUtils'
 
 export const PHONE_FIRST_KEY = 'phone-first-block'
+export const PHONE_SECOND_KEY = 'phone-second-block'
 export const PHONE_NEXT_KEY = 'phone-next-block'
 
 // A client rate for a Custom Service line is keyed by the name typed on the line, so one client can hold
@@ -85,6 +86,7 @@ export function rateRow(client, serviceKey, invoices = [], today = todayET()) {
 
 export function catalogRate(serviceKey) {
   if (serviceKey === PHONE_FIRST_KEY) return PHONE_FIRST
+  if (serviceKey === PHONE_SECOND_KEY) return PHONE_SECOND
   if (serviceKey === PHONE_NEXT_KEY) return PHONE_NEXT
   if (serviceKey === 'custom') return undefined
   return [...SERVICES, ...BUSINESS_SERVICES].find(s => s.id === serviceKey)?.rate
@@ -99,8 +101,10 @@ export function clientRateFor(client, serviceKey, invoices = [], today = todayET
 export function phoneRatesFor(client, invoices = [], today = todayET()) {
   const rates = {}
   const first = rateRow(client, PHONE_FIRST_KEY, invoices, today)
+  const second = rateRow(client, PHONE_SECOND_KEY, invoices, today)
   const next = rateRow(client, PHONE_NEXT_KEY, invoices, today)
   if (first) rates.first = Number(first.client_rate)
+  if (second) rates.second = Number(second.client_rate)
   if (next) rates.next = Number(next.client_rate)
   return rates
 }
@@ -108,7 +112,11 @@ export function phoneRatesFor(client, invoices = [], today = todayET()) {
 // The regular phone price to compare with for this client.
 export function standardPhoneRates(client) {
   const std = key => (client?.rates || []).find(r => r.service_key === key)?.standard_rate
-  return { first: Number(std(PHONE_FIRST_KEY) ?? PHONE_FIRST), next: Number(std(PHONE_NEXT_KEY) ?? PHONE_NEXT) }
+  return {
+    first: Number(std(PHONE_FIRST_KEY) ?? PHONE_FIRST),
+    second: Number(std(PHONE_SECOND_KEY) ?? PHONE_SECOND),
+    next: Number(std(PHONE_NEXT_KEY) ?? PHONE_NEXT),
+  }
 }
 
 export function stripPricing(line) {
@@ -126,7 +134,7 @@ export function pricePhoneLine(line, minutes, client, invoices, lang, today = to
   const rates = client ? phoneRatesFor(client, invoices, today) : {}
   const amount = phoneAmount(minutes, rates)
   const out = { ...stripPricing(line), quantity: 1, rate: amount, description: phoneDescription(minutes, lang, rates) }
-  if (rates.first === undefined && rates.next === undefined) return out
+  if (rates.first === undefined && rates.second === undefined && rates.next === undefined) return out
   return { ...out, auto_rate: amount, phone_rates: rates, standard_amount: phoneAmount(minutes, standardPhoneRates(client)) }
 }
 
@@ -199,7 +207,11 @@ export function tallyPrompt(client, today = todayET()) {
 
 // One invoice line for one logged call, at the price frozen when it was logged.
 export function callLine(call, client, lang) {
-  const rates = { first: Number(call.first_rate), next: Number(call.next_rate) }
+  const rates = {
+    first: Number(call.first_rate),
+    next: Number(call.next_rate),
+    ...(call.second_rate === undefined || call.second_rate === null ? {} : { second: Number(call.second_rate) }),
+  }
   const std = standardPhoneRates(client)
   const line = {
     service_id: 'phone-support', phone_call_id: call.id, call_date: call.call_date,
@@ -207,7 +219,7 @@ export function callLine(call, client, lang) {
     description: phoneDescription(call.minutes, lang, rates),
     quantity: 1, people: 1, rate: Number(call.amount), phone_rates: rates,
   }
-  if (rates.first !== std.first || rates.next !== std.next) line.standard_amount = phoneAmount(call.minutes, std)
+  if (rates.first !== std.first || rates.next !== std.next || (rates.second !== undefined && rates.second !== std.second)) line.standard_amount = phoneAmount(call.minutes, std)
   return line
 }
 
