@@ -1,0 +1,33 @@
+@@@ FILE: src/lib/emailTemplate.js
+@@@ FIND
+  const attn = escapeHtml(invoice.client_company ? `${invoice.client_name} (${invoice.client_company})` : invoice.client_name)
+  const publicUrl = `https://invoices.aiwithrobert.com/#/invoice/public/${invoice.view_token}`
+@@@ REPLACE
+  const attn = escapeHtml(invoice.client_name)
+  const companyLine = invoice.client_company ? `${escapeHtml(invoice.client_company)}<br>` : ''
+  const publicUrl = `https://invoices.aiwithrobert.com/#/invoice/public/${invoice.view_token}`
+@@@ END
+@@@ FIND
+  const greeting = `${L('dear')} <strong>${attn}</strong>,<br><br>
+${L('trust', { brand: escapeHtml(who.name) })}<br>
+@@@ REPLACE
+  const greeting = `${L('dear')} <strong>${attn}</strong>,<br>${companyLine}<br>
+${L('trust', { brand: escapeHtml(who.name) })}<br>
+@@@ END
+@@@ FIND
+    ? `<div style="margin:24px 0;padding:18px 24px;background:#dcfce7;border:2px solid #16a34a;border-radius:10px;text-align:center;">
+        <span style="font-size:22px;font-weight:800;color:#16a34a;letter-spacing:1px;">✅ ${L('paymentReceived')}</span>
+@@@ REPLACE
+    ? `<div style="margin:24px 0;padding:18px 24px;background:#dcfce7;border:2px solid #16a34a;border-radius:10px;text-align:center;">
+        <span style="font-size:22px;font-weight:800;color:#16a34a;letter-spacing:1px;">${L('paymentReceived')}</span>
+@@@ END
+@@@ FIND
+    : `<div style="margin:24px 0;padding:18px 24px;background:#fef9c3;border:2px solid #ca8a04;border-radius:10px;text-align:center;">
+        <span style="font-size:22px;font-weight:800;color:#ca8a04;letter-spacing:1px;">⏳ ${L(reminder && invoice.due_date && invoice.due_date < new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }) ? 'amountOverdue' : 'amountPending')} ${money(owing)}</span>
+@@@ REPLACE
+    : `<div style="margin:24px 0;padding:18px 24px;background:#fef9c3;border:2px solid #ca8a04;border-radius:10px;text-align:center;">
+        <span style="font-size:22px;font-weight:800;color:#ca8a04;letter-spacing:1px;">${L(reminder && invoice.due_date && invoice.due_date < new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }) ? 'amountOverdue' : 'amountPending')} ${money(owing)}</span>
+@@@ END
+@@@ APPEND: docs/HISTORY.md
+- 2026-12-30 [Claude]: invoice email greeting now puts the client's company on its own line; removed the emoji from the payment status banner.
+@@@ END
