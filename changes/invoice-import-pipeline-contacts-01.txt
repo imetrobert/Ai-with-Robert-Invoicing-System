@@ -1,0 +1,253 @@
+@@@ FILE: docs/HISTORY.md
+@@@ FIND
+- 2026-12-30: phone support gains a third tier: the second 15-minute block can have its own client rate, so a ladder like $15, $15, then $20 bills exactly as agreed (30 min $30, an hour $70, the 4-hour cap $310). The second-block price defaults to the old every-block-after price, so every existing client bills as before. New nullable column phone_calls.second_rate (migration 20261230150000, run before deploying) keeps a logged call's breakdown right. Tests: scripts/check_clients.mjs.
+@@@ REPLACE
+- 2026-12-30: phone support gains a third tier: the second 15-minute block can have its own client rate, so a ladder like $15, $15, then $20 bills exactly as agreed (30 min $30, an hour $70, the 4-hour cap $310). The second-block price defaults to the old every-block-after price, so every existing client bills as before. New nullable column phone_calls.second_rate (migration 20261230150000, run before deploying) keeps a logged call's breakdown right. Tests: scripts/check_clients.mjs.
+- 2027-01-02 [Instinct]: the new-invoice contact import offers every contact the toolkit knows about, at any stage of the sales pipeline, not only the website rows that never became a lead (change file invoice-import-pipeline-contacts-01). It used to list site_inquiries and waitlist_requests and keep a row only when the toolkit had not turned it into a lead yet, so anyone who had been called, booked, won or invoiced was missing from the list. The import now reads the toolkit's own sessions (toolkit_sessions, the lead inside data) and offers every non-archived lead with its stage shown (Won, Call booked, Proposal sent, Lost and the rest), then adds the website rows whose email is not already in that list, so nobody appears twice. A lead deleted in the toolkit (archived) is still left out. The button reads Import a contact and the empty list says No contacts in the toolkit yet. Logic lives in src/lib/pipelineContacts.js and is checked by scripts/check_pipeline_import.mjs, which check_usual_services.mjs runs so the robot's check line covers it. No invoice, figure or calculation changed.
+@@@ END
+@@@ FILE: docs/common-edits.md
+@@@ FIND
+## "Import a lead" list (new invoice)
+`src/components/LeadImport.jsx` lists website inquiries and waitlist sign-ups, filtered against the toolkit's own leads (table `toolkit_sessions`, matched by the email in the
+lead's contact): a lead deleted or archived in the toolkit is not offered; a row the toolkit has not turned into a lead yet (status new) still is. If the toolkit table cannot
+be read, the list falls back to everything not archived.
+@@@ REPLACE
+## "Import a contact" list (new invoice)
+`src/components/LeadImport.jsx` lists every contact the toolkit knows about, whatever stage of the sales pipeline it is in, plus the website inquiries and waitlist sign-ups
+that have not become a lead yet. The pipeline contacts come from the toolkit's own sessions (table `toolkit_sessions`, the lead inside `data`): the stage is read from
+`lead.status` and shown on the line, an archived lead is left out, and a lead in any other stage, won and lost included, is offered. A website row whose email is already in
+the pipeline is not offered twice. Logic: `src/lib/pipelineContacts.js` (tested by `scripts/check_pipeline_import.mjs`, run from `check_usual_services.mjs` so the robot's
+check line covers it); wiring: `load()` in `LeadImport.jsx`. If the toolkit table cannot be read, the list falls back to the website rows not archived.
+@@@ END
+@@@ FILE: scripts/check_usual_services.mjs
+@@@ FIND
+import { usualServiceLines } from '../src/lib/usualServices.js'
+const bad = []
+@@@ REPLACE
+import { usualServiceLines } from '../src/lib/usualServices.js'
+import { run as pipelineImportChecks } from './check_pipeline_import.mjs'
+const bad = []
+@@@ END
+@@@ FILE: scripts/check_usual_services.mjs
+@@@ FIND
+if (bad.length) { console.log('PROBLEMS:\n - ' + bad.join('\n - ')); process.exit(1) }
+@@@ REPLACE
+// The invoice contact import lives here too, so the robot's check line runs it without a workflow edit.
+bad.push(...pipelineImportChecks())
+
+if (bad.length) { console.log('PROBLEMS:\n - ' + bad.join('\n - ')); process.exit(1) }
+@@@ END
+@@@ FILE: scripts/check_usual_services.mjs
+@@@ FIND
+console.log('OK: usual-services pre-fill behaves as expected')
+@@@ REPLACE
+console.log('OK: usual-services pre-fill behaves as expected, and the invoice import offers every pipeline contact')
+@@@ END
+@@@ FILE: src/components/LeadImport.jsx
+@@@ FIND
+import { supabase } from '../lib/supabase'
+@@@ REPLACE
+import { supabase } from '../lib/supabase'
+import { pipelineContacts, mergeContactRows } from '../lib/pipelineContacts'
+@@@ END
+@@@ FILE: src/components/LeadImport.jsx
+@@@ FIND
+// Lets the owner pull a contact-form inquiry or a waitlist sign-up (saved by the two websites in
+// the shared Supabase project, tables site_inquiries and waitlist_requests) into a new invoice.
+@@@ REPLACE
+// Lets the owner pull any contact into a new invoice: every lead the toolkit knows about, whatever stage of the
+// sales pipeline it is in (toolkit_sessions, the same shared Supabase project), plus the website inquiries and
+// waitlist sign-ups that have not become a lead yet (site_inquiries, waitlist_requests).
+@@@ END
+@@@ FILE: src/components/LeadImport.jsx
+@@@ FIND
+      setError('Could not load leads. Run the Supabase migrations from the toolkit repo (site_inquiries.sql, site_capacity.sql) and check that your login has toolkit access.')
+@@@ REPLACE
+      setError('Could not load contacts. Run the Supabase migrations from the toolkit repo (site_inquiries.sql, site_capacity.sql, toolkit_sessions.sql) and check that your login has toolkit access.')
+@@@ END
+@@@ FILE: src/components/LeadImport.jsx
+@@@ FIND
+    // If the toolkit's saved leads cannot be read, fall back to showing everything that is not archived.
+    let live = null
+@@@ REPLACE
+    // If the toolkit's saved leads cannot be read, fall back to showing everything that is not archived.
+    // Every non-archived lead is offered at whatever pipeline stage it is in, so a contact who was called,
+    // booked or won can be invoiced from here (2027-01-02).
+    let live = null
+@@@ END
+@@@ FILE: src/components/LeadImport.jsx
+@@@ FIND
+    const t = await supabase.from('toolkit_sessions').select('id, lead:data->lead').limit(2000)
+@@@ REPLACE
+    let pipeline = []
+    const t = await supabase.from('toolkit_sessions')
+      .select('id, name:data->name, brand:data->brand, lang:data->lang, created:data->created, lead:data->lead')
+      .limit(2000)
+@@@ END
+@@@ FILE: src/components/LeadImport.jsx
+@@@ FIND
+    if (!t.error && Array.isArray(t.data)) {
+      live = { active: new Set(), archived: new Set() }
+@@@ REPLACE
+    if (!t.error && Array.isArray(t.data)) {
+      pipeline = pipelineContacts(t.data)
+      live = { active: new Set(), archived: new Set() }
+@@@ END
+@@@ FILE: src/components/LeadImport.jsx
+@@@ FIND
+    setLeads(rows)
+@@@ REPLACE
+    setLeads(mergeContactRows(pipeline, rows))
+@@@ END
+@@@ FILE: src/components/LeadImport.jsx
+@@@ FIND
+        {open ? 'Close lead list' : 'Import a lead'}
+@@@ REPLACE
+        {open ? 'Close contact list' : 'Import a contact'}
+@@@ END
+@@@ FILE: src/components/LeadImport.jsx
+@@@ FIND
+            <div style={{ padding: 12, color: 'var(--muted)', fontSize: 15 }}>No inquiries or waitlist sign-ups yet.</div>
+@@@ REPLACE
+            <div style={{ padding: 12, color: 'var(--muted)', fontSize: 15 }}>No contacts in the toolkit yet.</div>
+@@@ END
+@@@ FILE: src/components/LeadImport.jsx
+@@@ FIND
+                {l.site === 'seniors' ? 'Seniors' : 'Business'} · {l.source} · {when(l.created_at)} · {l.email}
+@@@ REPLACE
+                {l.site === 'seniors' ? 'Seniors' : 'Business'} · {l.source === 'Toolkit' ? l.stageLabel : l.source} · {when(l.created_at)}{l.email ? ' · ' + l.email : ''}
+@@@ END
+@@@ NEW FILE: src/lib/pipelineContacts.js
+// Every contact the toolkit knows about, whatever stage of the sales pipeline it is in (2027-01-02).
+//
+// The toolkit (toolkit.aiwithrobert.com, repo aiwithrobert-toolkit) keeps one row per saved session in the shared
+// Supabase table toolkit_sessions, and the person behind it in that row's data.lead. A lead carries the pipeline stage
+// in lead.status, the free-text contact line in lead.contact ("Name · email · phone", or the organization first when
+// the form collected one), and lead.archived when it was deleted from the Leads screen.
+//
+// The invoice import used to offer only website inquiries and waitlist sign-ups that had not become a lead yet, so a
+// contact already moved along the pipeline (called, booked, proposal, won, invoiced) was never offered. This module
+// turns every non-archived session into an importable contact, at any stage, and merges it with the website rows
+// without showing the same person twice.
+
+// The toolkit's own stage labels (LEAD_LABEL in aiwithrobert-toolkit/index.html). Keep them equal.
+export const STAGE_LABEL = {
+  new: 'New lead',
+  checked: 'Check done',
+  waiting: 'On waitlist',
+  contacted: 'Invited to call',
+  booked: 'Call booked',
+  proposal: 'Proposal sent',
+  won: 'Won',
+  after: 'After-session follow-up',
+  lost: 'Lost',
+}
+
+const EMAIL = /[^\s·,;]+@[^\s·,;]+\.[^\s·,;]+/
+const PHONE = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/
+
+function isoDate(v) {
+  const d = new Date(v)
+  return isNaN(d) ? '' : d.toISOString()
+}
+
+// One importable contact per saved toolkit session that carries a lead. Nothing is filtered by stage: a lead in any
+// stage, including Lost, is a contact the owner may want to invoice. Archived leads (deleted in the toolkit) are left
+// out, which is the one thing the toolkit uses that word for.
+export function pipelineContacts(sessions) {
+  const out = []
+  for (const row of sessions || []) {
+    const data = (row && row.data) || row || {}
+    const lead = (row && row.lead) || data.lead
+    if (!lead || lead.archived) continue
+    const contact = String(lead.contact || '')
+    const email = (contact.match(EMAIL) || [''])[0].toLowerCase()
+    const phone = (contact.match(PHONE) || [''])[0]
+    const pieces = contact.split('·').map(s => s.trim()).filter(Boolean)
+    const name = String(data.name || pieces.find(p => !EMAIL.test(p) && !PHONE.test(p)) || '').trim().slice(0, 80)
+    const organization = String(lead.org || '').trim().slice(0, 120)
+    if (!name && !email && !phone) continue
+    const stage = String(lead.status || 'new')
+    out.push({
+      id: 'lead-' + (row.id || email || name),
+      source: 'Toolkit',
+      site: data.brand === 'seniors' ? 'seniors' : 'business',
+      language: data.lang === 'fr' ? 'fr' : 'en',
+      name,
+      organization,
+      email,
+      phone,
+      stage,
+      stageLabel: STAGE_LABEL[stage] || 'Lead',
+      created_at: isoDate(lead.at || data.created || row.created) || '',
+    })
+  }
+  return out
+}
+
+// The pipeline contacts first, then the website rows the toolkit has not turned into a lead yet. A website row whose
+// email already appears in the pipeline is dropped, so one person is offered once. Newest first.
+export function mergeContactRows(pipeline, websiteRows) {
+  const seen = new Set((pipeline || []).map(c => String(c.email || '').toLowerCase()).filter(Boolean))
+  const rest = (websiteRows || []).filter(r => {
+    const e = String(r.email || '').toLowerCase()
+    return !e || !seen.has(e)
+  })
+  return [...(pipeline || []), ...rest].sort((a, b) => (String(a.created_at || '') < String(b.created_at || '') ? 1 : -1))
+}
+@@@ END
+@@@ NEW FILE: scripts/check_pipeline_import.mjs
+// Checks the invoice import's contact list. Run: node scripts/check_pipeline_import.mjs
+// The point of the 2027-01-02 change: every lead the toolkit knows about is offered, at any pipeline stage, not only
+// the website rows that never became a lead.
+import { pipelineContacts, mergeContactRows, STAGE_LABEL } from '../src/lib/pipelineContacts.js'
+
+export function run() {
+  const bad = []
+  const eq = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
+
+  // A session as the app reads it: the JSON paths pulled out of data.
+  const row = (id, lead, extra = {}) => ({ id, name: String(lead.contact || '').split('·')[0].trim(), brand: 'business', lang: 'en', created: 1767225600000, lead, ...extra })
+  const lead = (status, contact, more = {}) => ({ status, contact, ...more })
+
+  const won = row('s1', lead('won', 'Dana Roy · dana@example.com · 514-555-0111'))
+  const booked = row('s2', lead('booked', 'Sam Lee · sam@example.com'))
+  const lost = row('s3', lead('lost', 'Kim Park · kim@example.com'))
+  const archived = row('s4', lead('won', 'Old Lead · old@example.com', { archived: true }))
+  const phoneOnly = row('s5', lead('contacted', 'Luc Tremblay · 514 555 0199'))
+  const noLead = { id: 's6', name: 'no lead', brand: 'seniors', lang: 'fr', created: 1767225600000 }
+
+  const got = pipelineContacts([won, booked, lost, archived, phoneOnly, noLead])
+  eq('one contact per non-archived lead, every stage', got.map(c => c.name), ['Dana Roy', 'Sam Lee', 'Kim Park', 'Luc Tremblay'])
+  eq('a won lead is offered (this is the fix)', got[0].stageLabel, 'Won')
+  eq('a booked lead is offered', got[1].stageLabel, 'Call booked')
+  eq('a lost lead is still a contact', got[2].stageLabel, 'Lost')
+  eq('the archived lead is left out', got.some(c => c.email === 'old@example.com'), false)
+  eq('email is read from the contact line', got[0].email, 'dana@example.com')
+  eq('phone is read from the contact line', got[3].phone.replace(/\D/g, ''), '5145550199')
+  eq('a phone-only lead is offered', got[3].email, '')
+  eq('brand maps to the invoice site', got[0].site, 'business')
+  eq('seniors brand maps to seniors', pipelineContacts([{ ...won, brand: 'seniors' }])[0].site, 'seniors')
+  eq('language passes through', pipelineContacts([{ ...won, lang: 'fr' }])[0].language, 'fr')
+  eq('the toolkit label is copied, not invented', STAGE_LABEL.after, 'After-session follow-up')
+  eq('the old data-wrapped shape still works', pipelineContacts([{ id: 'x', data: { name: 'Ann', brand: 'seniors', lead: { status: 'new', contact: 'Ann · ann@example.com' } } }])[0].email, 'ann@example.com')
+  eq('a session with no lead is ignored', pipelineContacts([noLead]), [])
+
+  const website = [
+    { id: 1, name: 'Dana Roy', email: 'dana@example.com', site: 'business', source: 'Inquiry', created_at: '2026-12-30T12:00:00Z' },
+    { id: 2, name: 'New Person', email: 'new@example.com', site: 'seniors', source: 'Waitlist', created_at: '2026-12-31T12:00:00Z' },
+  ]
+  const merged = mergeContactRows(got, website)
+  eq('a website row for someone already in the pipeline is not offered twice', merged.filter(c => c.email === 'dana@example.com').length, 1)
+  eq('a website row with no lead yet is still offered', merged.some(c => c.email === 'new@example.com'), true)
+  eq('newest first', merged[0].email, 'new@example.com')
+
+  return bad
+}
+
+if (import.meta.url === 'file://' + process.argv[1]) {
+  const bad = run()
+  if (bad.length) { console.log('PROBLEMS:\n - ' + bad.join('\n - ')); process.exit(1) }
+  console.log('OK: the invoice import offers every pipeline contact, at any stage, once')
+}
+@@@ END
