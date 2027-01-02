@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { pipelineContacts, mergeContactRows } from '../lib/pipelineContacts'
 
-// Lets the owner pull a contact-form inquiry or a waitlist sign-up (saved by the two websites in
-// the shared Supabase project, tables site_inquiries and waitlist_requests) into a new invoice.
+// Lets the owner pull any contact into a new invoice: every lead the toolkit knows about, whatever stage of the
+// sales pipeline it is in (toolkit_sessions, the same shared Supabase project), plus the website inquiries and
+// waitlist sign-ups that have not become a lead yet (site_inquiries, waitlist_requests).
 // Read access comes from the toolkit app's RLS policies, so it works for the owner's login only.
 
 const has = (text, re) => re.test(text)
@@ -49,15 +51,21 @@ export default function LeadImport({ onPick }) {
     ])
     setLoading(false)
     if (a.error && b.error) {
-      setError('Could not load leads. Run the Supabase migrations from the toolkit repo (site_inquiries.sql, site_capacity.sql) and check that your login has toolkit access.')
+      setError('Could not load contacts. Run the Supabase migrations from the toolkit repo (site_inquiries.sql, site_capacity.sql, toolkit_sessions.sql) and check that your login has toolkit access.')
       return
     }
     // The toolkit's Leads screen is the source of truth: a lead deleted there leaves its website row behind
     // (marked contacted), and an archived lead should not be offered either. Match by the contact's email.
     // If the toolkit's saved leads cannot be read, fall back to showing everything that is not archived.
+    // Every non-archived lead is offered at whatever pipeline stage it is in, so a contact who was called,
+    // booked or won can be invoiced from here (2027-01-02).
     let live = null
-    const t = await supabase.from('toolkit_sessions').select('id, lead:data->lead').limit(2000)
+    let pipeline = []
+    const t = await supabase.from('toolkit_sessions')
+      .select('id, name:data->name, brand:data->brand, lang:data->lang, created:data->created, lead:data->lead')
+      .limit(2000)
     if (!t.error && Array.isArray(t.data)) {
+      pipeline = pipelineContacts(t.data)
       live = { active: new Set(), archived: new Set() }
       for (const r of t.data) {
         if (!r.lead) continue
@@ -77,7 +85,7 @@ export default function LeadImport({ onPick }) {
       ...(a.data || []).map(r => ({ ...r, source: 'Inquiry' })),
       ...(b.data || []).map(r => ({ ...r, source: 'Waitlist' })),
     ].filter(keep).sort((x, y) => (x.created_at < y.created_at ? 1 : -1))
-    setLeads(rows)
+    setLeads(mergeContactRows(pipeline, rows))
   }
 
   function toggle() {
@@ -89,14 +97,14 @@ export default function LeadImport({ onPick }) {
   return (
     <div style={{ marginBottom: 12 }}>
       <button type="button" className="btn btn-ghost btn-sm" onClick={toggle}>
-        {open ? 'Close lead list' : 'Import a lead'}
+        {open ? 'Close contact list' : 'Import a contact'}
       </button>
       {open && (
         <div style={{ marginTop: 8, border: '1px solid var(--border)', borderRadius: 10, background: 'white', maxHeight: 320, overflowY: 'auto' }}>
           {loading && <div style={{ padding: 12, color: 'var(--muted)', fontSize: 15 }}>Loading…</div>}
           {error && <div style={{ padding: 12, color: 'var(--danger)', fontSize: 15 }}>{error}</div>}
           {!loading && !error && leads.length === 0 && (
-            <div style={{ padding: 12, color: 'var(--muted)', fontSize: 15 }}>No inquiries or waitlist sign-ups yet.</div>
+            <div style={{ padding: 12, color: 'var(--muted)', fontSize: 15 }}>No contacts in the toolkit yet.</div>
           )}
           {leads.map(l => (
             <button
@@ -108,7 +116,7 @@ export default function LeadImport({ onPick }) {
             >
               <div style={{ fontWeight: 700, fontSize: 14 }}>{l.name}{l.organization ? ` · ${l.organization}` : ''}</div>
               <div style={{ fontSize: 14, color: 'var(--muted)' }}>
-                {l.site === 'seniors' ? 'Seniors' : 'Business'} · {l.source} · {when(l.created_at)} · {l.email}
+                {l.site === 'seniors' ? 'Seniors' : 'Business'} · {l.source === 'Toolkit' ? l.stageLabel : l.source} · {when(l.created_at)}{l.email ? ' · ' + l.email : ''}
               </div>
             </button>
           ))}

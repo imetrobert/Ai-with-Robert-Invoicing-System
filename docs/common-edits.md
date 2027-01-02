@@ -52,10 +52,12 @@ appear on EVERY one of them, with their most common quantity, people and rate (a
 it never overwrites anything typed, and every line stays editable. Logic: `src/lib/usualServices.js` (tested by `scripts/check_usual_services.mjs`, run by Checks);
 wiring: `prefillUsualServices()` in `InvoiceForm.jsx`. To change how many invoices count, edit `USUAL_LOOKBACK`.
 
-## "Import a lead" list (new invoice)
-`src/components/LeadImport.jsx` lists website inquiries and waitlist sign-ups, filtered against the toolkit's own leads (table `toolkit_sessions`, matched by the email in the
-lead's contact): a lead deleted or archived in the toolkit is not offered; a row the toolkit has not turned into a lead yet (status new) still is. If the toolkit table cannot
-be read, the list falls back to everything not archived.
+## "Import a contact" list (new invoice)
+`src/components/LeadImport.jsx` lists every contact the toolkit knows about, whatever stage of the sales pipeline it is in, plus the website inquiries and waitlist sign-ups
+that have not become a lead yet. The pipeline contacts come from the toolkit's own sessions (table `toolkit_sessions`, the lead inside `data`): the stage is read from
+`lead.status` and shown on the line, an archived lead is left out, and a lead in any other stage, won and lost included, is offered. A website row whose email is already in
+the pipeline is not offered twice. Logic: `src/lib/pipelineContacts.js` (tested by `scripts/check_pipeline_import.mjs`, run from `check_usual_services.mjs` so the robot's
+check line covers it); wiring: `load()` in `LeadImport.jsx`. If the toolkit table cannot be read, the list falls back to the website rows not archived.
 
 ### Lead to invoice handoff
 The toolkit's Won lead card has "Create invoice" (`#/invoice/new?brand=..&lead_name=..&lead_email=..&lead_org=..&lead_lang=..`). `applyLeadParams()` in `InvoiceForm.jsx` reads those (run once, after the client list loads):

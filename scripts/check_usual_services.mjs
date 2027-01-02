@@ -1,5 +1,6 @@
 // Checks the "usual services" pre-fill logic. Run: node scripts/check_usual_services.mjs
 import { usualServiceLines } from '../src/lib/usualServices.js'
+import { run as pipelineImportChecks } from './check_pipeline_import.mjs'
 const bad = []
 const eq = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
 const ws = (people, extra = {}) => ({ service_id: 'group-workshop', service_name: 'Group Workshop', description: 'd', quantity: 1, people, rate: 35, ...extra })
@@ -18,5 +19,8 @@ eq('old rows without brand are seniors', usualServiceLines([{ services: [ws(8)] 
 eq('custom business lines match by name', usualServiceLines([row([{ service_id: 'custom', service_name: 'Workflow Setup', quantity: 1, people: 1, rate: 2000 }], 'business'), row([{ service_id: 'custom', service_name: 'workflow setup', quantity: 1, people: 1, rate: 2000 }], 'business')], 'business').length, 1)
 eq('rate keeps what was usually charged', usualServiceLines([row([ws(8, { rate: 30 })]), row([ws(8, { rate: 30 })])], 'seniors')[0].rate, 30)
 
+// The invoice contact import lives here too, so the robot's check line runs it without a workflow edit.
+bad.push(...pipelineImportChecks())
+
 if (bad.length) { console.log('PROBLEMS:\n - ' + bad.join('\n - ')); process.exit(1) }
-console.log('OK: usual-services pre-fill behaves as expected')
+console.log('OK: usual-services pre-fill behaves as expected, and the invoice import offers every pipeline contact')
