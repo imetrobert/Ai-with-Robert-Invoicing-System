@@ -62,7 +62,7 @@ export default function LeadImport({ onPick }) {
     let live = null
     let pipeline = []
     const t = await supabase.from('toolkit_sessions')
-      .select('id, name:data->name, brand:data->brand, lang:data->lang, created:data->created, lead:data->lead')
+      .select('user_id, id, name:data->name, brand:data->brand, lang:data->lang, created:data->created, lead:data->lead')
       .limit(2000)
     if (!t.error && Array.isArray(t.data)) {
       pipeline = pipelineContacts(t.data)
@@ -85,7 +85,10 @@ export default function LeadImport({ onPick }) {
       ...(a.data || []).map(r => ({ ...r, source: 'Inquiry' })),
       ...(b.data || []).map(r => ({ ...r, source: 'Waitlist' })),
     ].filter(keep).sort((x, y) => (x.created_at < y.created_at ? 1 : -1))
-    setLeads(mergeContactRows(pipeline, rows))
+    // The signed-in account's own row wins when the same person exists under two accounts.
+    let myUid = ''
+    try { const { data: { session } } = await supabase.auth.getSession(); myUid = (session && session.user && session.user.id) || ''; } catch (e) { myUid = ''; }
+    setLeads(mergeContactRows(pipeline, rows, myUid))
   }
 
   function toggle() {

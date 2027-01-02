@@ -34,11 +34,24 @@ export function run() {
   eq('the old data-wrapped shape still works', pipelineContacts([{ id: 'x', data: { name: 'Ann', brand: 'seniors', lead: { status: 'new', contact: 'Ann · ann@example.com' } } }])[0].email, 'ann@example.com')
   eq('a session with no lead is ignored', pipelineContacts([noLead]), [])
 
+  // The same session saved under two accounts (2027-01-02): the toolkit stamps ownership with the signed-in account,
+  // so a lead created by one account and synced by another exists twice, with the same email.
+  const uidA = 'aaaaaaaa-0000-0000-0000-000000000001'
+  const uidB = 'bbbbbbbb-0000-0000-0000-000000000002'
+  const dupOld = { id: 'lead-x', owner: uidA, source: 'Toolkit', site: 'business', name: 'Michael Battah', email: 'michael@example.com', stage: 'won', stageLabel: 'Won', created_at: '2026-12-27T12:00:00Z' }
+  const dupNew = { id: 'lead-x', owner: uidB, source: 'Toolkit', site: 'business', name: 'Michael Battah', email: 'michael@example.com', stage: 'won', stageLabel: 'Won', created_at: '2026-12-27T12:00:00Z' }
+  const newerOther = { id: 'lead-y', owner: uidB, source: 'Toolkit', site: 'business', name: 'Michael Battah', email: 'michael@example.com', stage: 'proposal', stageLabel: 'Proposal sent', created_at: '2027-01-01T12:00:00Z' }
+  eq('the same person under two accounts is offered once', mergeContactRows([dupOld, dupNew], [], uidA).length, 1)
+  eq('the signed-in account keeps its own row', mergeContactRows([dupOld, dupNew], [], uidA)[0].owner, uidA)
+  eq('the other account keeps its own row', mergeContactRows([dupOld, dupNew], [], uidB)[0].owner, uidB)
+  eq('with no session yet, the newest row wins', mergeContactRows([dupOld, newerOther], [], '')[0].created_at, '2027-01-01T12:00:00Z')
+  eq('a contact with no email is never collapsed', mergeContactRows([{ id: 'a', name: 'A', email: '', created_at: '2026-01-01T00:00:00Z' }, { id: 'b', name: 'B', email: '', created_at: '2026-01-02T00:00:00Z' }], [], uidA).length, 2)
+
   const website = [
     { id: 1, name: 'Dana Roy', email: 'dana@example.com', site: 'business', source: 'Inquiry', created_at: '2026-12-30T12:00:00Z' },
     { id: 2, name: 'New Person', email: 'new@example.com', site: 'seniors', source: 'Waitlist', created_at: '2026-12-31T12:00:00Z' },
   ]
-  const merged = mergeContactRows(got, website)
+  const merged = mergeContactRows(got, website, '')
   eq('a website row for someone already in the pipeline is not offered twice', merged.filter(c => c.email === 'dana@example.com').length, 1)
   eq('a website row with no lead yet is still offered', merged.some(c => c.email === 'new@example.com'), true)
   eq('newest first', merged[0].email, 'new@example.com')

@@ -50,6 +50,7 @@ export function pipelineContacts(sessions) {
     const stage = String(lead.status || 'new')
     out.push({
       id: 'lead-' + (row.id || email || name),
+      owner: String(row.user_id || ''),
       source: 'Toolkit',
       site: data.brand === 'seniors' ? 'seniors' : 'business',
       language: data.lang === 'fr' ? 'fr' : 'en',
@@ -65,13 +66,29 @@ export function pipelineContacts(sessions) {
   return out
 }
 
-// The pipeline contacts first, then the website rows the toolkit has not turned into a lead yet. A website row whose
-// email already appears in the pipeline is dropped, so one person is offered once. Newest first.
-export function mergeContactRows(pipeline, websiteRows) {
-  const seen = new Set((pipeline || []).map(c => String(c.email || '').toLowerCase()).filter(Boolean))
+// The pipeline contacts first, then the website rows the toolkit has not turned into a lead yet.
+// The same person can now appear twice in the pipeline: the toolkit saves a session under whichever account is signed
+// in, so a session created by one account and later synced by another exists as two rows with the same email. Only one
+// is offered, preferring the row owned by the account doing the asking, then the newest. A website row whose email is
+// already offered is dropped too. Newest first.
+export function mergeContactRows(pipeline, websiteRows, myUid) {
+  const byEmail = new Map()
+  const noEmail = []
+  for (const c of pipeline || []) {
+    const e = String(c.email || '').toLowerCase()
+    if (!e) { noEmail.push(c); continue }
+    const cur = byEmail.get(e)
+    if (!cur) { byEmail.set(e, c); continue }
+    const mine = !!myUid && c.owner === myUid
+    const curMine = !!myUid && cur.owner === myUid
+    if (mine && !curMine) { byEmail.set(e, c); continue }
+    if (mine === curMine && String(c.created_at || '') > String(cur.created_at || '')) byEmail.set(e, c)
+  }
+  const seen = new Set(byEmail.keys())
   const rest = (websiteRows || []).filter(r => {
     const e = String(r.email || '').toLowerCase()
     return !e || !seen.has(e)
   })
-  return [...(pipeline || []), ...rest].sort((a, b) => (String(a.created_at || '') < String(b.created_at || '') ? 1 : -1))
+  return [...byEmail.values(), ...noEmail, ...rest]
+    .sort((a, b) => (String(a.created_at || '') < String(b.created_at || '') ? 1 : -1))
 }
