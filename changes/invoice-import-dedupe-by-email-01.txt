@@ -1,0 +1,90 @@
+@@@ FILE: docs/HISTORY.md
+@@@ FIND
+- 2027-01-02 [Instinct]: the new-invoice contact import offers every contact the toolkit knows about, at any stage of the sales pipeline, not only the website rows that never became a lead (change file invoice-import-pipeline-contacts-01). It used to list site_inquiries and waitlist_requests and keep a row only when the toolkit had not turned it into a lead yet, so anyone who had been called, booked, won or invoiced was missing from the list. The import now reads the toolkit's own sessions (toolkit_sessions, the lead inside data) and offers every non-archived lead with its stage shown (Won, Call booked, Proposal sent, Lost and the rest), then adds the website rows whose email is not already in that list, so nobody appears twice. A lead deleted in the toolkit (archived) is still left out. The button reads Import a contact and the empty list says No contacts in the toolkit yet. Logic lives in src/lib/pipelineContacts.js and is checked by scripts/check_pipeline_import.mjs, which check_usual_services.mjs runs so the robot's check line covers it. No invoice, figure or calculation changed.
+@@@ REPLACE
+- 2027-01-02 [Instinct]: the new-invoice contact import offers every contact the toolkit knows about, at any stage of the sales pipeline, not only the website rows that never became a lead (change file invoice-import-pipeline-contacts-01). It used to list site_inquiries and waitlist_requests and keep a row only when the toolkit had not turned it into a lead yet, so anyone who had been called, booked, won or invoiced was missing from the list. The import now reads the toolkit's own sessions (toolkit_sessions, the lead inside data) and offers every non-archived lead with its stage shown (Won, Call booked, Proposal sent, Lost and the rest), then adds the website rows whose email is not already in that list, so nobody appears twice. A lead deleted in the toolkit (archived) is still left out. The button reads Import a contact and the empty list says No contacts in the toolkit yet. Logic lives in src/lib/pipelineContacts.js and is checked by scripts/check_pipeline_import.mjs, which check_usual_services.mjs runs so the robot's check line covers it. No invoice, figure or calculation changed.
+- 2027-01-02 [Instinct]: the contact import no longer offers the same person twice when the toolkit holds them under two accounts (change file invoice-import-dedupe-01). The toolkit saves a session under whichever account is signed in, so a lead created by one account and later synced by another exists as two rows with the same email; the import listed both. mergeContactRows now collapses pipeline rows by email, keeping the row owned by the account doing the asking and otherwise the newest, and still drops a website row whose email is already offered. Contacts with no email are never collapsed. A session that is signed in passes its user id so the right copy wins. scripts/check_pipeline_import.mjs gains five cases: the duplicate is offered once, each account keeps its own row, with no session the newest wins, and two contacts with no email both stay. No invoice, figure or calculation changed.
+@@@ END
+@@@ FILE: scripts/check_pipeline_import.mjs
+@@@ FIND
+  const website = [
+@@@ REPLACE
+  // The same session saved under two accounts (2027-01-02): the toolkit stamps ownership with the signed-in account,
+  // so a lead created by one account and synced by another exists twice, with the same email.
+  const uidA = 'aaaaaaaa-0000-0000-0000-000000000001'
+  const uidB = 'bbbbbbbb-0000-0000-0000-000000000002'
+  const dupOld = { id: 'lead-x', owner: uidA, source: 'Toolkit', site: 'business', name: 'Michael Battah', email: 'michael@example.com', stage: 'won', stageLabel: 'Won', created_at: '2026-12-27T12:00:00Z' }
+  const dupNew = { id: 'lead-x', owner: uidB, source: 'Toolkit', site: 'business', name: 'Michael Battah', email: 'michael@example.com', stage: 'won', stageLabel: 'Won', created_at: '2026-12-27T12:00:00Z' }
+  const newerOther = { id: 'lead-y', owner: uidB, source: 'Toolkit', site: 'business', name: 'Michael Battah', email: 'michael@example.com', stage: 'proposal', stageLabel: 'Proposal sent', created_at: '2027-01-01T12:00:00Z' }
+  eq('the same person under two accounts is offered once', mergeContactRows([dupOld, dupNew], [], uidA).length, 1)
+  eq('the signed-in account keeps its own row', mergeContactRows([dupOld, dupNew], [], uidA)[0].owner, uidA)
+  eq('the other account keeps its own row', mergeContactRows([dupOld, dupNew], [], uidB)[0].owner, uidB)
+  eq('with no session yet, the newest row wins', mergeContactRows([dupOld, newerOther], [], '')[0].created_at, '2027-01-01T12:00:00Z')
+  eq('a contact with no email is never collapsed', mergeContactRows([{ id: 'a', name: 'A', email: '', created_at: '2026-01-01T00:00:00Z' }, { id: 'b', name: 'B', email: '', created_at: '2026-01-02T00:00:00Z' }], [], uidA).length, 2)
+
+  const website = [
+@@@ END
+@@@ FILE: scripts/check_pipeline_import.mjs
+@@@ FIND
+  const merged = mergeContactRows(got, website)
+@@@ REPLACE
+  const merged = mergeContactRows(got, website, '')
+@@@ END
+@@@ FILE: src/components/LeadImport.jsx
+@@@ FIND
+      .select('id, name:data->name, brand:data->brand, lang:data->lang, created:data->created, lead:data->lead')
+@@@ REPLACE
+      .select('user_id, id, name:data->name, brand:data->brand, lang:data->lang, created:data->created, lead:data->lead')
+@@@ END
+@@@ FILE: src/components/LeadImport.jsx
+@@@ FIND
+    setLeads(mergeContactRows(pipeline, rows))
+@@@ REPLACE
+    // The signed-in account's own row wins when the same person exists under two accounts.
+    let myUid = ''
+    try { const { data: { session } } = await supabase.auth.getSession(); myUid = (session && session.user && session.user.id) || ''; } catch (e) { myUid = ''; }
+    setLeads(mergeContactRows(pipeline, rows, myUid))
+@@@ END
+@@@ FILE: src/lib/pipelineContacts.js
+@@@ FIND
+      id: 'lead-' + (row.id || email || name),
+      source: 'Toolkit',
+@@@ REPLACE
+      id: 'lead-' + (row.id || email || name),
+      owner: String(row.user_id || ''),
+      source: 'Toolkit',
+@@@ END
+@@@ FILE: src/lib/pipelineContacts.js
+@@@ FIND
+// The pipeline contacts first, then the website rows the toolkit has not turned into a lead yet. A website row whose
+// email already appears in the pipeline is dropped, so one person is offered once. Newest first.
+export function mergeContactRows(pipeline, websiteRows) {
+  const seen = new Set((pipeline || []).map(c => String(c.email || '').toLowerCase()).filter(Boolean))
+@@@ REPLACE
+// The pipeline contacts first, then the website rows the toolkit has not turned into a lead yet.
+// The same person can now appear twice in the pipeline: the toolkit saves a session under whichever account is signed
+// in, so a session created by one account and later synced by another exists as two rows with the same email. Only one
+// is offered, preferring the row owned by the account doing the asking, then the newest. A website row whose email is
+// already offered is dropped too. Newest first.
+export function mergeContactRows(pipeline, websiteRows, myUid) {
+  const byEmail = new Map()
+  const noEmail = []
+  for (const c of pipeline || []) {
+    const e = String(c.email || '').toLowerCase()
+    if (!e) { noEmail.push(c); continue }
+    const cur = byEmail.get(e)
+    if (!cur) { byEmail.set(e, c); continue }
+    const mine = !!myUid && c.owner === myUid
+    const curMine = !!myUid && cur.owner === myUid
+    if (mine && !curMine) { byEmail.set(e, c); continue }
+    if (mine === curMine && String(c.created_at || '') > String(cur.created_at || '')) byEmail.set(e, c)
+  }
+  const seen = new Set(byEmail.keys())
+@@@ END
+@@@ FILE: src/lib/pipelineContacts.js
+@@@ FIND
+  return [...(pipeline || []), ...rest].sort((a, b) => (String(a.created_at || '') < String(b.created_at || '') ? 1 : -1))
+@@@ REPLACE
+  return [...byEmail.values(), ...noEmail, ...rest]
+    .sort((a, b) => (String(a.created_at || '') < String(b.created_at || '') ? 1 : -1))
+@@@ END
